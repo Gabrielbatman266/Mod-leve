@@ -577,15 +577,16 @@ def livro_evo(v):
     return q
 
 
-for v in range(3):
-    for nome, arma, f in (('ronin', katana_evo(v), ronin_evo), ('andarilho', livro_evo(v), andarilho_evo), ('ninja-gelo', machado_evo(novo(), v), rin_evo)):
-        recorta(arma).save(P / nome / f'gun-{v}.png'); linhas = f(v); s = np.zeros((N * len(linhas), N * 8, 4), np.uint8)
+if __name__ == '__main__':
+    for v in range(3):
+        for nome, arma, f in (('ronin', katana_evo(v), ronin_evo), ('andarilho', livro_evo(v), andarilho_evo), ('ninja-gelo', machado_evo(novo(), v), rin_evo)):
+            recorta(arma).save(P / nome / f'gun-{v}.png'); linhas = f(v); s = np.zeros((N * len(linhas), N * 8, 4), np.uint8)
+            for y, l in enumerate(linhas):
+                for x, q in enumerate(l): s[y * N:y * N + N, x * N:x * N + N] = q
+            Image.fromarray(s).save(P / nome / f'fx-{v}.png')
+    for nome, a in (('ronin', katana()), ('andarilho', livro()), ('ninja-gelo', machado(novo())[24:72, :, :])): recorta(a).save(P / nome / 'gun.png')
+    for nome, f in (('ronin', ronin), ('andarilho', andarilho), ('ninja-gelo', rin)):
+        linhas = f(); s = np.zeros((N * len(linhas), N * 8, 4), np.uint8)
         for y, l in enumerate(linhas):
             for x, q in enumerate(l): s[y * N:y * N + N, x * N:x * N + N] = q
-        Image.fromarray(s).save(P / nome / f'fx-{v}.png')
-for nome, a in (('ronin', katana()), ('andarilho', livro()), ('ninja-gelo', machado(novo())[24:72, :, :])): recorta(a).save(P / nome / 'gun.png')
-for nome, f in (('ronin', ronin), ('andarilho', andarilho), ('ninja-gelo', rin)):
-    linhas = f(); s = np.zeros((N * len(linhas), N * 8, 4), np.uint8)
-    for y, l in enumerate(linhas):
-        for x, q in enumerate(l): s[y * N:y * N + N, x * N:x * N + N] = q
-    im = Image.fromarray(s); im.save(P / nome / 'fx.png'); print(nome, im.size, (P / nome / 'fx.png').stat().st_size)
+        im = Image.fromarray(s); im.save(P / nome / 'fx.png'); print(nome, im.size, (P / nome / 'fx.png').stat().st_size)

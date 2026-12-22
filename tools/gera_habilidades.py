@@ -147,8 +147,9 @@ def icone_dash():
     q[(RR >= 47)] = 0; q[(RR < 47) & (RR >= 43)] = rgb('A8ECFF'); return q
 
 
-for nome, linhas in (('ronin', [espirito()]), ('andarilho', [aguia(), mira()]), ('ninja-gelo', [shuriken(), clone(), golpe_x(), arranque(), espinhos(), [icone_dash()]])):
-    s = np.zeros((N * len(linhas), N * 8, 4), np.uint8)
-    for y, l in enumerate(linhas):
-        for x, q in enumerate(l): s[y * N:y * N + N, x * N:x * N + N] = q
-    Image.fromarray(s).save(P / nome / 'hab.png'); print(nome, 'hab.png')
+if __name__ == '__main__':
+    for nome, linhas in (('ronin', [espirito()]), ('andarilho', [aguia(), mira()]), ('ninja-gelo', [shuriken(), clone(), golpe_x(), arranque(), espinhos(), [icone_dash()]])):
+        s = np.zeros((N * len(linhas), N * 8, 4), np.uint8)
+        for y, l in enumerate(linhas):
+            for x, q in enumerate(l): s[y * N:y * N + N, x * N:x * N + N] = q
+        Image.fromarray(s).save(P / nome / 'hab.png'); print(nome, 'hab.png')

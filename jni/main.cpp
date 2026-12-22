@@ -27,6 +27,7 @@
 
 extern "C" const unsigned char menu_dex[];
 extern "C" const unsigned char menu_dex_end[];
+extern "C" const unsigned char packs_zip[], packs_zip_end[];
 
 // ---------------------------------------------------------------- il2cpp API
 typedef void *Obj;
@@ -639,7 +640,7 @@ struct Pack {
     std::string powers, base, bullets;
     int fw = 16, fh = 16;
     float ppu = 20, gunPpu = 20;
-    std::vector<std::pair<int, int>> idle, walk, shoot;
+    std::vector<std::pair<int, int>> idle, walk, shoot, idle2, walk2, shoot2;       // os "2" valem durante a transformacao
     Fusion d{};
     std::vector<Upgrade> ups;
     std::u16string text;
@@ -647,10 +648,16 @@ struct Pack {
     float fxPpu = 32;
     uint64_t stamp = 0;                            // muda quando algum arquivo do pacote muda
     std::vector<std::pair<int, int>> fx[6];        // bala, disparo, aura, rastro, icones, impacto
+    Frames aura2, garden, gauge[6];                // transformado: aura, desenho que cobre a tela; gauge: carga de 0 a 5
+    int gw = 0, gh = 0, gardenMs = 100;
+    float gPpu = 16;
     std::map<int, uintptr_t> fxFrames;
-    struct Sheet { bool loaded; uintptr_t tex; int w, h; } sheet[5] = {};         // visual: 0 = normal, 1 a 3 = evolucoes, 4 = habilidades
-    std::map<int, uintptr_t> frames;               // quadro -> Sprite
-    uintptr_t tex = 0, gunSprite[4] = {};
+    struct Sheet { bool loaded; uintptr_t tex; int w, h; } sheet[6] = {};         // visual: 0 = normal, 1 a 3 = evolucoes, 4 = habilidades, 5 = jardim
+    std::map<int, uintptr_t> frames;               // visual * 65536 + quadro -> Sprite
+    bool drawn[4] = {};                            // folhas do heroi ja recortadas
+    int godW = 0, godH = 0;                        // evoluido, o corpo vem de hero-0.png a hero-2.png, com quadros deste tamanho
+    float godPpu = 32;
+    uintptr_t gunSprite[4] = {};
 };
 static std::vector<Pack> gPacks, gPacksNew;        // gPacksNew: lido pelo menu, protegido por gMx
 static std::atomic<bool> gPacksReady{false};
@@ -696,13 +703,29 @@ static bool parsePack(const std::string &dir, const std::string &id, Pack &p) {
         std::string k = l.substr(0, e), v = l.substr(e + 1);
         while (!v.empty() && v.back() == ' ') v.pop_back();
         float n = strtof(v.c_str(), nullptr);
-        if (k == "nome") p.name = utf8(v);
+        if (k == "nome" || (k.rfind("nome_v", 0) == 0 && atoi(k.c_str() + 6) <= MOD_VERSION)) p.name = utf8(v);
         else if (k == "credito") p.credit = utf8(v);
         else if (k == "quadro") { if (sscanf(v.c_str(), "%d,%d", &p.fw, &p.fh) != 2) return false; }
         else if (k == "ppu") p.ppu = clampf(n, 4, 400);
         else if (k == "parado") p.idle = frames(v);
         else if (k == "andar") p.walk = frames(v);
         else if (k == "atirar") p.shoot = frames(v);
+        else if (k == "parado2") p.idle2 = frames(v);
+        else if (k == "andar2") p.walk2 = frames(v);
+        else if (k == "atirar2") p.shoot2 = frames(v);
+        else if (k == "fx_aura2") p.aura2 = frames(v);
+        else if (k == "deus") {                    // largura,altura;ppu
+            float ppu;
+            if (sscanf(v.c_str(), "%d,%d;%f", &p.godW, &p.godH, &ppu) != 3 || p.godW < 1 || p.godH < 1 || p.godW > 512 || p.godH > 512) { p.godW = p.godH = 0; continue; }
+            p.godPpu = clampf(ppu, 4, 400);
+        }
+        else if (k == "medidor") { int row; if (sscanf(v.c_str(), "%d", &row) == 1 && row >= 0 && row < 60) for (int i = 0; i < 6; i++) p.gauge[i] = {{i, row}}; }
+        else if (k == "jardim") {                                          // largura,altura;ppu;colunas,quadros;ms
+            int cols, cnt; float ppu;
+            if (sscanf(v.c_str(), "%d,%d;%f;%d,%d;%d", &p.gw, &p.gh, &ppu, &cols, &cnt, &p.gardenMs) != 6 || p.gw < 1 || p.gh < 1 || cols < 1 || cols > 8 || cnt < 1 || cnt > 32) continue;
+            p.gPpu = clampf(ppu, 4, 400); p.gardenMs = std::max(30, std::min(p.gardenMs, 2000)); p.garden.clear();
+            for (int i = 0; i < cnt; i++) p.garden.push_back({i % cols, i / cols});
+        }
         else if (k == "texto") p.text = utf8(v);
         else if (k == "vida") p.life = (int)clampf(n, 1, 50);
         else if (k == "fx_quadro") { if (sscanf(v.c_str(), "%d,%d", &p.fxw, &p.fxh) != 2) return false; }
@@ -736,7 +759,7 @@ static bool parsePack(const std::string &dir, const std::string &id, Pack &p) {
             p.hab[u[0]] = h;
         }
         else if (k == "fx_icone") p.fx[4] = frames(v);
-        else if (k == "tipo") p.type = v == "combo" ? 1 : v == "selo" ? 2 : v == "bumerangue" ? 3 : v == "almas" ? 4 : 0;
+        else if (k == "tipo") p.type = v == "combo" ? 1 : v == "selo" ? 2 : v == "bumerangue" ? 3 : v == "almas" ? 4 : v == "florada" ? 5 : 0;
         else if (k == "mec") {
             for (auto &q : split(v, ',')) if (size_t i = q.find('='); i != std::string::npos && i > 0) p.mec[q.substr(0, i)] = clampf(strtof(q.c_str() + i + 1, nullptr), -100000, 100000);
         } else if (k == "melhoria" && p.ups.size() < 12) {
@@ -762,6 +785,8 @@ static bool parsePack(const std::string &dir, const std::string &id, Pack &p) {
         else if (k == "perfurar") p.d.pierce = (int)clampf(n, 0, 99);
     }
     if (p.walk.empty()) p.walk = p.idle;
+    if (p.walk2.empty()) p.walk2 = p.idle2;
+    if (p.shoot2.empty()) p.shoot2 = p.idle2;
     if (p.shoot.empty()) p.shoot = p.idle;
     return !p.name.empty() && !p.idle.empty() && p.fw > 0 && p.fh > 0 && p.fw <= 512 && p.fh <= 512 && p.fxw > 0 && p.fxh > 0;
 }
@@ -789,7 +814,7 @@ static void loadPacks(const std::string &dir) {          // chamado pelo menu
         Pack p;
         if (ok && v.size() < 50 && parsePack(dir, id, p)) {
             struct stat st;
-            for (const char *f : {"pack.txt", "hero.png", "portrait.png", "gun.png", "gun-0.png", "gun-1.png", "gun-2.png", "hab.png"})
+            for (const char *f : {"pack.txt", "hero.png", "hero-0.png", "hero-1.png", "hero-2.png", "portrait.png", "gun.png", "gun-0.png", "gun-1.png", "gun-2.png", "hab.png", "jardim.png"})
                 if (!stat((dir + "/" + id + "/" + f).c_str(), &st)) p.stamp = p.stamp * 1000003 + (uint64_t)st.st_mtim.tv_sec * 1000 + st.st_mtim.tv_nsec / 1000000 + st.st_size;
             v.push_back(p);
         }
@@ -835,28 +860,47 @@ static Obj makeSprite(Obj tex, float x, float y, float w, float h, float ppu, fl
     if (s) callI(mUObject_set_hideFlags1, s, 61);
     return s;
 }
-static Obj frameOf(Pack &p, std::pair<int, int> f) {
-    int id = f.second * 256 + f.first;
-    auto it = p.frames.find(id);
-    if (it != p.frames.end()) return it->second ? il2cpp_gchandle_get_target(it->second) : nullptr;
-    if (p.frames.empty()) {                              // primeira vez: recorta tudo de uma vez
-        int w = 0, h = 0;
-        Obj t = loadTexture(p.dir + "/hero.png", w, h);
-        if (t) p.tex = il2cpp_gchandle_new(t, false);
-        for (auto *l : {&p.idle, &p.walk, &p.shoot}) for (auto &q : *l) {
-            uintptr_t &slot = p.frames[q.second * 256 + q.first];
-            if (slot || !t || (q.first + 1) * p.fw > w || (q.second + 1) * p.fh > h) continue;
-            if (Obj s = makeSprite(t, q.first * p.fw, h - (q.second + 1) * p.fh, p.fw, p.fh, p.ppu)) slot = il2cpp_gchandle_new(s, false);
+static Obj frameOf(Pack &p, std::pair<int, int> f, int skin = 0) {      // skin: 0 = normal, 1 a 3 = forma da evolucao
+    if (skin < 0 || skin > 3 || !p.godW) skin = 0;
+    if (!p.drawn[skin]) {                                // primeira vez: recorta tudo de uma vez
+        p.drawn[skin] = true;
+        int w = 0, h = 0, fw = skin ? p.godW : p.fw, fh = skin ? p.godH : p.fh;
+        Obj t = loadTexture(p.dir + (skin ? "/hero-" + std::to_string(skin - 1) + ".png" : "/hero.png"), w, h);
+        if (t) il2cpp_gchandle_new(t, false);
+        for (auto *l : {&p.idle, &p.walk, &p.shoot, &p.idle2, &p.walk2, &p.shoot2}) for (auto &q : *l) {
+            uintptr_t &slot = p.frames[skin * 65536 + q.second * 256 + q.first];
+            if (slot || !t || (q.first + 1) * fw > w || (q.second + 1) * fh > h) continue;
+            if (Obj s = makeSprite(t, q.first * fw, h - (q.second + 1) * fh, fw, fh, skin ? p.godPpu : p.ppu)) slot = il2cpp_gchandle_new(s, false);
         }
-        return frameOf(p, f);
     }
-    return nullptr;
+    auto it = p.frames.find(skin * 65536 + f.second * 256 + f.first);
+    if (it != p.frames.end() && it->second) return il2cpp_gchandle_get_target(it->second);
+    return skin ? frameOf(p, f) : nullptr;               // sem a folha da evolucao, fica o corpo normal
 }
 
+static int skinOf(const Pack &p);
 static void enable(Obj behaviour, bool on) { uint8_t v = on; void *a[] = {&v}; if (behaviour) call(mBehaviour_set_enabled1, behaviour, a); }
+
+// florada: os acertos enchem uma flor no chao; cheia, o heroi se transforma e o jardim cobre a tela
+static struct { float charge = 0, left = 0, tick = 0, rain = 0, fade = 0; bool on = false; std::string id; } gFlora;       // id: pacote da arma
+
+// na forma de deus o corpo fica na frente dos efeitos e do jardim (8); fora dela, volta para a ordem do jogo
+static void liftHero(Obj spr, bool up) {
+    static Method *getOrder = findMethod(kRenderer, "get_sortingOrder", 0, "");     // opcional: sem ele, a ordem nao muda
+    static uintptr_t lifted = 0;
+    static int base = 0;
+    if (!getOrder || !spr) return;
+    if (lifted && il2cpp_gchandle_get_target(lifted) != spr) { il2cpp_gchandle_free(lifted); lifted = 0; }       // outra partida
+    if (up == (lifted != 0)) return;
+    if (up) { base = callV<int32_t>(getOrder, spr, 0); lifted = il2cpp_gchandle_new_weakref(spr, false); }
+    else { il2cpp_gchandle_free(lifted); lifted = 0; }
+    callI(mRenderer_set_sortingOrder1, spr, up ? 8 : base);
+}
 
 // anima o heroi do pacote no lugar da animacao do jogo
 static void animatePack(Obj player, Obj health) {
+    Pack *god = gLook.empty() || gLook[0] != '@' ? nullptr : packById(gLook.substr(1));
+    liftHero(get<Obj>(player, fPlayerController_playerSprite), god && god->godW && skinOf(*god) > 0);
     if (gLook.empty() || gLook[0] != '@') return;
     Pack *p = packById(gLook.substr(1));
     Obj an = get<Obj>(player, fPlayerController_playerAnimator), spr = get<Obj>(player, fPlayerController_playerSprite);
@@ -864,8 +908,9 @@ static void animatePack(Obj player, Obj health) {
     if (callV<int32_t>(mHealth_get_HP0, health, 1) <= 0) { enable(an, true); return; }   // a morte usa a animacao do jogo
     struct V3 { float x, y, z; } m = get<V3>(player, fPlayerController_moveVec);
     int64_t t = nowMs();
-    auto &l = fabsf(m.x) + fabsf(m.y) > .01f ? p->walk : t - gShotAt < 180 ? p->shoot : p->idle;      // correndo, as pernas nao param para atirar
-    Obj f = frameOf(*p, l[(t / 120) % l.size()]);
+    bool two = gFlora.on && gFlora.id == p->id && !p->idle2.empty(), run = fabsf(m.x) + fabsf(m.y) > .01f, fire = t - gShotAt < 180;
+    auto &l = run ? (two ? p->walk2 : p->walk) : fire ? (two ? p->shoot2 : p->shoot) : two ? p->idle2 : p->idle;      // correndo, as pernas nao param para atirar
+    Obj f = frameOf(*p, l[(t / 120) % l.size()], skinOf(*p));
     if (!f) return;                                      // imagem com problema: fica a aparencia normal
     enable(an, false);
     callO(mSpriteRenderer_set_sprite1, spr, f);
@@ -889,29 +934,32 @@ static void dressGun(Pack &p, Obj model, int skin) {
     for (Obj an : parts(model, kAnimator)) {
         enable(an, false);
         auto r = parts(call(mComponent_get_gameObject0, an), kSpriteRenderer);
-        if (!r.empty()) callO(mSpriteRenderer_set_sprite1, r[0], s);
+        if (r.empty()) continue;
+        callO(mSpriteRenderer_set_sprite1, r[0], s);
+        if (p.godW && skin > 0) callI(mRenderer_set_sortingOrder1, r[0], 9);       // na mao do deus, que fica na ordem 8
     }
 }
 
 // ---------------------------------------------------------------- efeitos dos pacotes
 enum { FX_BULLET, FX_SHOT, FX_AURA, FX_TRAIL, FX_ICON, FX_HIT };
-struct Live { uintptr_t go, tr, sr; Pack *p; const Frames *f; int64_t start; int ms, shown, skin; bool loop, busy; };
+struct Live { uintptr_t go, tr, sr; Pack *p; const Frames *f; int64_t start; int ms, shown, skin; bool loop, busy; int tag; };   // tag dos que repetem: 0 = aura, 1 = jardim, 2 = medidor
 static std::vector<Live> gLive;                    // objetos de efeito, reaproveitados
 static uintptr_t gFxMold;                          // clarao de tiro do jogo, limpo, usado como molde
 static int64_t gTrailAt;
 static bool gShotNow;
 
 static Obj fxFrame(Pack &p, std::pair<int, int> f, int skin = 0) {
-    if (skin < 0 || skin > 4) skin = 0;
+    if (skin < 0 || skin > 5) skin = 0;
     uintptr_t &slot = p.fxFrames[skin * 65536 + f.second * 256 + f.first];
     if (slot) return il2cpp_gchandle_get_target(slot);
     auto &t = p.sheet[skin];
     if (!t.loaded) {
         t.loaded = true;
-        if (Obj x = loadTexture(p.dir + (skin == 4 ? "/hab.png" : skin ? "/fx-" + std::to_string(skin - 1) + ".png" : "/fx.png"), t.w, t.h)) t.tex = il2cpp_gchandle_new(x, false);
+        if (Obj x = loadTexture(p.dir + (skin == 5 ? "/jardim.png" : skin == 4 ? "/hab.png" : skin ? "/fx-" + std::to_string(skin - 1) + ".png" : "/fx.png"), t.w, t.h)) t.tex = il2cpp_gchandle_new(x, false);
     }
-    if (!t.tex || (f.first + 1) * p.fxw > t.w || (f.second + 1) * p.fxh > t.h) return skin && skin < 4 ? fxFrame(p, f, 0) : nullptr;
-    Obj s = makeSprite(il2cpp_gchandle_get_target(t.tex), f.first * p.fxw, t.h - (f.second + 1) * p.fxh, p.fxw, p.fxh, p.fxPpu);
+    int fw = skin == 5 ? p.gw : p.fxw, fh = skin == 5 ? p.gh : p.fxh;
+    if (!t.tex || (f.first + 1) * fw > t.w || (f.second + 1) * fh > t.h) return skin && skin < 4 ? fxFrame(p, f, 0) : nullptr;
+    Obj s = makeSprite(il2cpp_gchandle_get_target(t.tex), f.first * fw, t.h - (f.second + 1) * fh, fw, fh, skin == 5 ? p.gPpu : p.fxPpu);
     if (s) slot = il2cpp_gchandle_new(s, false);
     return s;
 }
@@ -966,7 +1014,7 @@ struct V3 { float x, y, z; };
 struct V4 { float x, y, z, w; };
 static void place(Obj tr, V3 p, V4 q) { void *a[] = {&p}, *b[] = {&q}; call(mTransform_set_position1, tr, a); call(mTransform_set_rotation1, tr, b); }
 
-static Live *play(Pack &p, const Frames &f, V3 pos, V4 rot, int ms, bool loop, float size = 1, int order = 2, int skin = -1) {
+static Live *play(Pack &p, const Frames &f, V3 pos, V4 rot, int ms, bool loop, float size = 1, int order = 2, int skin = -1, int tag = 0) {
     Obj mold = gFxMold ? il2cpp_gchandle_get_target(gFxMold) : nullptr;
     if (f.empty() || !mold) return nullptr;
     Live *l = nullptr;
@@ -978,13 +1026,13 @@ static Live *play(Pack &p, const Frames &f, V3 pos, V4 rot, int ms, bool loop, f
         if (!go) return nullptr;
         auto r = parts(go, kSpriteRenderer);
         if (r.empty()) return nullptr;
-        gLive.push_back({il2cpp_gchandle_new(go, false), il2cpp_gchandle_new(call(mGameObject_get_transform0, go), false), il2cpp_gchandle_new(r[0], false), nullptr, nullptr, 0, 0, 0, 0, false, false});
+        gLive.push_back({il2cpp_gchandle_new(go, false), il2cpp_gchandle_new(call(mGameObject_get_transform0, go), false), il2cpp_gchandle_new(r[0], false), nullptr, nullptr, 0, 0, 0, 0, false, false, 0});
         l = &gLive.back();
     }
     if (skin < 0) skin = skinOf(p);
     Obj s = fxFrame(p, f[0], skin), tr = il2cpp_gchandle_get_target(l->tr), sr = il2cpp_gchandle_get_target(l->sr);
     if (!s) return nullptr;
-    l->p = &p; l->f = &f; l->start = nowMs(); l->ms = ms; l->shown = 0; l->skin = skin; l->loop = loop; l->busy = true;
+    l->p = &p; l->f = &f; l->start = nowMs(); l->ms = ms; l->shown = 0; l->skin = skin; l->loop = loop; l->busy = true; l->tag = tag;
     callO(mSpriteRenderer_set_sprite1, sr, s);
     callI(mRenderer_set_sortingOrder1, sr, order);
     scaleTo(tr, size);
@@ -993,14 +1041,48 @@ static Live *play(Pack &p, const Frames &f, V3 pos, V4 rot, int ms, bool loop, f
     return l;
 }
 static V4 spin(float a) { return {0, 0, sinf(a / 2), cosf(a / 2)}; }
-static void stopFx() { for (auto &l : gLive) if (l.busy) { l.busy = false; setActive(il2cpp_gchandle_get_target(l.go), false); } }
+static void drop(Live &l) {                        // o jardim muda a transparencia: devolve a cor antes de outro efeito usar o objeto
+    V4 w{1, 1, 1, 1};
+    void *c[] = {&w};
+    if (l.tag == 1) call(mSpriteRenderer_set_color1, il2cpp_gchandle_get_target(l.sr), c);
+    l.busy = false;
+    setActive(il2cpp_gchandle_get_target(l.go), false);
+}
+static void stopFx() { for (auto &l : gLive) if (l.busy) drop(l); }
 
 static void runDash(Obj player, Pack &p, V3 at);
+static void runGarden(Pack &p, V3 at) {            // jardim por cima de tudo e a flor que mostra a carga
+    static int64_t last = 0;
+    int64_t n = nowMs();
+    float dt = clampf((n - last) / 1000.f, 0, .05f);
+    last = n;
+    gFlora.fade = clampf(gFlora.fade + (gFlora.on ? dt / .45f : -dt / .5f), 0, 1);
+    const Frames *want = gFlora.on ? nullptr : &p.gauge[std::max(0, std::min(5, (int)(gFlora.charge * 5.001f)))];
+    bool garden = false, gauge = false;
+    for (auto &l : gLive) if (l.busy && l.loop && l.tag) {
+        if (l.tag == 1 ? gFlora.fade <= 0 : l.f != want) { drop(l); continue; }
+        (l.tag == 1 ? garden : gauge) = true;
+        Obj tr = il2cpp_gchandle_get_target(l.tr);
+        place(tr, at, spin(0));
+        if (l.tag == 2) continue;
+        float t = 1 - gFlora.fade;
+        scaleTo(tr, gFlora.on ? .15f + .85f * (1 - t * t * t) : 1);        // abre a partir do heroi; some por igual
+        V4 c{1, 1, 1, gFlora.on ? fminf(1, gFlora.fade * 2) : gFlora.fade};
+        void *a[] = {&c};
+        call(mSpriteRenderer_set_color1, il2cpp_gchandle_get_target(l.sr), a);
+    }
+    if (!garden && gFlora.on) play(p, p.garden, at, spin(0), p.gardenMs, true, .15f, 1, 5, 1);
+    if (!gauge && want) play(p, *want, at, spin(0), 200, true, 1, 0, -1, 2);
+}
 static void runFx(Obj player, Obj gun, Obj health, bool paused) {
     static std::string last;
     Pack *hero = !gLook.empty() && gLook[0] == '@' ? packById(gLook.substr(1)) : nullptr;
     Pack *weapon = !gGunKey.empty() && gGunKey[0] == '#' ? packById(packIdOf(gGunKey)) : nullptr;
-    if (last != gLook + gGunKey) { stopFx(); last = gLook + gGunKey; }         // evoluiu ou trocou: a aura muda junto
+    static bool ascend = false;
+    if (last != gLook + gGunKey) {                 // evoluiu ou trocou: a aura muda junto
+        stopFx(); last = gLook + gGunKey;
+        ascend = hero && hero->godW && skinOf(*hero) > 0;
+    }
     if ((!hero && !weapon) || !gFxMold) { gShotNow = false; return; }
     if (paused) return;
     if (callV<int32_t>(mHealth_get_HP0, health, 1) <= 0) { stopFx(); return; }
@@ -1020,13 +1102,19 @@ static void runFx(Obj player, Obj gun, Obj health, bool paused) {
         V3 m = get<V3>(player, fPlayerController_moveVec);
         if (n - gTrailAt > 170 && fabsf(m.x) + fabsf(m.y) > .01f) { gTrailAt = n; play(*hero, hero->fx[FX_TRAIL], at, up, 70, false, 1, 0); }
         bool aura = false;
-        for (auto &l : gLive) if (l.busy && l.loop) { aura = true; place(il2cpp_gchandle_get_target(l.tr), at, up); }
+        const Frames *mine = gFlora.on && gFlora.id == hero->id && !hero->aura2.empty() ? &hero->aura2 : &hero->fx[FX_AURA];
+        for (auto &l : gLive) if (l.busy && l.loop && !l.tag) { if (l.f != mine) { drop(l); continue; } aura = true; place(il2cpp_gchandle_get_target(l.tr), at, up); }
         runDash(player, *hero, at);
-        if (!aura) play(*hero, hero->fx[FX_AURA], at, up, 120, true, 1, 0);
+        if (ascend) {                              // vira deus: a explosao da transformacao esconde a troca do corpo
+            ascend = false;
+            if (!hero->draw[7].f.empty()) play(*hero, hero->draw[7].f, at, up, hero->draw[7].ms, false, 3, 10);
+        }
+        if (!aura) play(*hero, *mine, at, up, 120, true, 1, 0);
     }
+    if (weapon && gFlora.id == weapon->id) runGarden(*weapon, at);
     for (auto &l : gLive) if (l.busy) {
         size_t k = (nowMs() - l.start) / l.ms;
-        if (!l.loop && k >= l.f->size()) { l.busy = false; setActive(il2cpp_gchandle_get_target(l.go), false); continue; }
+        if (!l.loop && k >= l.f->size()) { drop(l); continue; }
         k %= l.f->size();
         if ((int)k == l.shown) continue;
         l.shown = k;
@@ -1052,7 +1140,7 @@ static std::string gunKey(Obj data) {
 
 // ---------------------------------------------------------------- armas com funcionamento proprio
 // O tiro do jogo sai normalmente (municao, som e upgrades continuam valendo) e aqui a gente assume a direcao dele.
-enum { COMBO = 1, SEAL, BOOMERANG, SOULS };
+enum { COMBO = 1, SEAL, BOOMERANG, SOULS, GARDEN };
 enum { WILD = 20 };                                // bala solta por upgrade do jogo (ao recarregar, no ultimo tiro, para tras...)
 struct Shot {
     uintptr_t proj, go, tr;
@@ -1107,7 +1195,7 @@ static void writeMec(Pack &p, const std::string &key, Fused &f) {
     Obj data = il2cpp_gchandle_get_target(f.data);
     if (!data || !p.type) return;
     Mec m = mecOf(p, evoOf(key));
-    put<float>(data, fGunData_shotCooldown, clampf(M(m, "intervalo"), .04f, 5));
+    put<float>(data, fGunData_shotCooldown, clampf(M(m, "intervalo") * (gFlora.on && gFlora.id == p.id ? .7f : 1), .04f, 5));       // transformado, atira mais rapido
     put<int32_t>(data, fGunData_maxAmmo, (int)clampf(M(m, "pente"), 1, 400));
     put<float>(data, fGunData_reloadDuration, clampf(M(m, "recarga"), .1f, 10));
     put<int32_t>(data, fGunData_numOfProjectiles, (int)clampf(M(m, "tiros"), 1, 20));
@@ -1334,6 +1422,117 @@ static int hitArea(Pack &p, Obj proj, Obj go, V3 at, float radius) {
     return sparks;
 }
 
+// ---------------- florada: inimigos sao arrastados mexendo na posicao deles; quem tem muita vida resiste
+struct Foe { uintptr_t tr; float res; V3 at; };
+static std::vector<Foe> gFoes;                     // quem esta perto do heroi; refeito algumas vezes por segundo
+struct Hook { uintptr_t tr; float res, left, ang; };
+static std::vector<Hook> gHooks;                   // presos no chicote
+static void freeFoes() { for (auto &f : gFoes) il2cpp_gchandle_free(f.tr); gFoes.clear(); }
+static void endFlora() {
+    freeFoes();
+    for (auto &h : gHooks) il2cpp_gchandle_free(h.tr);
+    gHooks.clear();
+    bool was = gFlora.on;
+    gFlora.on = false; gFlora.charge = gFlora.left = 0;
+    if (Pack *p = was ? packById(gFlora.id) : nullptr) for (auto &f : gFused) if (packIdOf(f.first) == p->id) writeMec(*p, f.first, f.second);
+    if (was) stopFx();                             // o runFx pode nao passar mais pelo jardim
+    gFlora.fade = 0; gFlora.id.clear();
+}
+static Obj alive(uintptr_t h) {                    // o jogo guarda e reaproveita os inimigos mortos
+    Obj t = il2cpp_gchandle_get_target(h), go = t ? call(mComponent_get_gameObject0, t) : nullptr;
+    return go && callV<uint8_t>(mGameObject_get_activeSelf0, go, 0) ? t : nullptr;
+}
+static void findFoes(V3 me, float radius) {
+    freeFoes();
+    float c[2] = {me.x, me.y};
+    int32_t mask = getStatic<int32_t>(kTagLayerUtil, fTagLayerUtil_bulletAtkMask);
+    void *a[] = {c, &radius, &mask};
+    std::set<Obj> seen;
+    for (Obj col : arr(call(mPhysics2D_OverlapCircleAll3, nullptr, a))) {
+        if (gFoes.size() >= 70) break;
+        auto hp = parts(call(mComponent_get_gameObject0, col), kHealth);
+        if (hp.empty() || callV<uint8_t>(mHealth_get_IsPlayer0, hp[0], 1)) continue;
+        Obj tr = call(mComponent_get_transform0, col);
+        if (!tr || !seen.insert(tr).second) continue;
+        float max = callV<int32_t>(mHealth_get_maxHP0, hp[0], 1);
+        gFoes.push_back({il2cpp_gchandle_new_weakref(tr, false), max > 3000 ? .08f : clampf(sqrtf(150 / fmaxf(1, max)), .3f, 1), posOf(tr)});
+    }
+}
+static void shove(Obj tr, V3 at, float dx, float dy, float max) {       // anda no maximo max neste quadro
+    float l = sqrtf(dx * dx + dy * dy);
+    if (l < 1e-4f || !std::isfinite(l)) return;
+    float k = fminf(1, max / l);
+    at.x += dx * k; at.y += dy * k;
+    void *a[] = {&at};
+    call(mTransform_set_position1, tr, a);
+}
+static void runFlora(Pack &p, Obj gun, Mec &m, V3 me, float dt) {
+    if (gFlora.id != p.id) { endFlora(); gFlora.id = p.id; }
+    static float scan = 0;
+    bool busy = gFlora.on || gFlora.charge >= 1 || !gHooks.empty();
+    for (auto &s : gShots) busy |= s.kind == 2 || s.kind == 3;
+    if ((scan -= dt) <= 0) { scan = .16f; if (busy) findFoes(me, 9); else if (!gFoes.empty()) freeFoes(); }
+    // amarelo: cada flor de polen junta quem estiver em volta. Jardim: o vento carrega todos em roda, sem encostar no heroi
+    float ray = clampf(M(m, "raio"), .5f, 6) * gSt.size, force = clampf(M(m, "forca"), 0, 20);
+    for (auto &f : gFoes) {
+        Obj tr = alive(f.tr);
+        if (!tr) continue;
+        f.at = posOf(tr);
+        float x = 0, y = 0;
+        for (auto &s : gShots) if (s.kind == 2 && s.step == 1) {
+            float dx = s.see.x - f.at.x, dy = s.see.y - f.at.y, l = sqrtf(dx * dx + dy * dy);
+            if (l > .2f && l < ray) { float v = force * (1.25f - .75f * l / ray); x += dx / l * v; y += dy / l * v; }
+        }
+        if (gFlora.on) {
+            float dx = f.at.x - me.x, dy = f.at.y - me.y, l = fmaxf(.05f, sqrtf(dx * dx + dy * dy)), in = l > 2.6f ? -1.3f : l < 2.1f ? 3 : 0;
+            x += (dx * in - dy * 2.2f) / l; y += (dy * in + dx * 2.2f) / l;
+        }
+        shove(tr, f.at, x * f.res * dt, y * f.res * dt, .35f);
+    }
+    // rosa: quem o chicote pegou vem ate a frente do heroi
+    for (auto &h : gHooks) {
+        h.left -= dt;
+        if (Obj tr = h.left > 0 ? alive(h.tr) : nullptr) { V3 e = posOf(tr); shove(tr, e, me.x + cosf(h.ang) * 1.5f - e.x, me.y + sinf(h.ang) * 1.5f - e.y, 13 * h.res * dt); }
+        else { il2cpp_gchandle_free(h.tr); h.tr = 0; }
+    }
+    gHooks.erase(std::remove_if(gHooks.begin(), gHooks.end(), [](const Hook &h) { return !h.tr; }), gHooks.end());
+
+    auto whirl = [&](int k, float life) {          // redemoinhos que rondam o heroi
+        for (int i = 0; i < k; i++) if (Shot *s = spawn(p, gun, 6, me, 0, .45f, 1, .01f)) { s->next = life; s->step = 1; s->dir.z = i * 2 * (float)M_PI / k; }
+    };
+    auto change = [&](bool on) {
+        gFlora.on = on;
+        for (auto &f : gFused) if (packIdOf(f.first) == p.id) writeMec(p, f.first, f.second);
+        play(p, p.draw[7].f, me, spin(0), p.draw[7].ms, false, 2.6f, 3);
+    };
+    if (!gFlora.on) {
+        if (gFlora.charge < 1 || gFoes.empty()) return;          // cheia, espera aparecer alguem
+        gFlora.charge = 1; gFlora.left = clampf(M(m, "duracao"), 1, 40); gFlora.tick = .7f; gFlora.rain = 0;
+        change(true);
+        spawn(p, gun, 5, me, 0, 1.5f, 1, 3.6f);
+        whirl(std::min(6, 2 + (int)M(m, "redemoinhos")), gFlora.left);
+        return;
+    }
+    gFlora.left -= dt;
+    if ((gFlora.rain -= dt) <= 0) {                // petalas grandes, perto da camera
+        gFlora.rain = .11f;
+        play(p, p.draw[8].f, {me.x + (rand() % 2000) / 100.f - 10, me.y + (rand() % 800) / 100.f - 3, 0}, spin((rand() % 100) / 100.f - .5f), p.draw[8].ms, false, .8f + (rand() % 100) / 90.f, 4);
+    }
+    if ((gFlora.tick -= dt) <= 0 && !gFoes.empty()) {       // flores desabrocham em cima dos inimigos
+        gFlora.tick = .42f;
+        for (int i = 0, k = std::min((int)gFoes.size(), std::max(1, std::min(10, (int)M(m, "flores")))); i < k; i++) {
+            size_t j = i + rand() % (gFoes.size() - i);
+            std::swap(gFoes[i], gFoes[j]);
+            if (alive(gFoes[i].tr)) spawn(p, gun, 5, {gFoes[i].at.x, gFoes[i].at.y, 0}, 0, .8f, 1, .85f);
+        }
+    }
+    if (gFlora.left <= 0) {                        // fim: o jardim inteiro se solta de uma vez
+        gFlora.charge = 0;
+        change(false);
+        spawn(p, gun, 5, me, 0, 2.2f, 1, 5);
+    }
+}
+
 static void endShots() { for (auto &s : gShots) if (s.proj) release(s); gShots.clear(); }
 
 static void runMec(Obj player, Obj gun, Obj ammo, Obj gunData, bool paused) {
@@ -1342,8 +1541,9 @@ static void runMec(Obj player, Obj gun, Obj ammo, Obj gunData, bool paused) {
     float dt = clampf((n - last) / 1000.f, .001f, .05f) * clampf(gSpeedSet, .1f, 5);
     last = n;
     Pack *p = packById(packIdOf(gGunKey));
-    if (!p || !p->type || gunKey(gunData) != gGunKey) { if (!gShots.empty()) endShots(); gLastAmmo = -1; return; }
+    if (!p || !p->type || gunKey(gunData) != gGunKey) { if (!gShots.empty()) endShots(); if (!gFlora.id.empty()) endFlora(); gLastAmmo = -1; return; }
     if (paused) return;
+    if (p->type != GARDEN && !gFlora.id.empty()) endFlora();
     Mec m = mecOf(*p, evoOf(gGunKey));
     V3 me = posOf(call(mComponent_get_transform0, player));
     if (gShotNow || gFrame % 10 == 0) if (Obj rec = call(mGun_GetProjectileRecipe0, gun)) if (auto f = gFused.find(gGunKey); f != gFused.end() && !f->second.bullets.empty()) {
@@ -1409,6 +1609,24 @@ static void runMec(Obj player, Obj gun, Obj ammo, Obj gunData, bool paused) {
                 s.ang = aim + mid * fminf(.3f, 2.4f / n);
                 if (M(m, "foice") > 0) { s.kind = 3; s.dir.z = s.ang + (q % 2 ? (float)M_PI : 0); sizeOf(s, o, size, .8f * size); }
                 else { sizeOf(s, o, size, .3f * size); extra(s, o, (int)M(m, "atravessa")); }
+            } else if (p->type == GARDEN) {
+                int kind = s.kind;
+                float ang = s.ang = aim + mid * fminf(.5f, 2.6f / n);
+                V3 at = s.pos;                                                      // spawn pode mover o vetor: daqui em diante so copias
+                sizeOf(s, o, size, kind < 2 ? .75f * size : .1f);
+                if (kind < 2) {
+                    int petals = std::min(16, (int)(M(m, "petalas") * (kind ? 1 : .5f)) + gSt.bounce + (gFlora.on ? 3 : 0));
+                    for (int i = 0; i < petals; i++) spawn(*p, gun, 4, at, ang + (i - (petals - 1) / 2.f) * .4f, .3f, .8f, .24f);
+                } else if (kind == 2) {
+                    V3 e;
+                    Obj tr = il2cpp_gchandle_get_target(s.tr);
+                    float far = nearest(tr, e) ? clampf(sqrtf((e.x - at.x) * (e.x - at.x) + (e.y - at.y) * (e.y - at.y)), 1.8f, 4.2f) : 3;
+                    s.dir.z = far;
+                    for (int i = 0, k = std::min(4, (int)M(m, "polens")); i < k; i++) if (Shot *x = spawn(*p, gun, 2, at, ang + (i % 2 ? -.75f : .75f) * (1 + i / 2), 1, size, .1f)) x->dir.z = far;
+                } else {
+                    int k = std::min(7, (int)M(m, "chicotes"));
+                    for (int i = 1; i <= k; i++) spawn(*p, gun, 3, at, ang + i * 2 * (float)M_PI / (k + 1), 1, size, .1f);
+                }
             } else if (p->type == SEAL) {
                 s.ang = aim + mid * fminf(.55f, 3.6f / n);                          // abre em leque para os selos nao cairem uns sobre os outros
                 sizeOf(s, o, size, .5f * size);
@@ -1428,6 +1646,7 @@ static void runMec(Obj player, Obj gun, Obj ammo, Obj gunData, bool paused) {
     if (now > gLastAmmo + 1 || (gLastAmmo <= 0 && now > 0)) gRefund = 0;          // recarregou
     gLastAmmo = now;
 
+    if (p->type == GARDEN) runFlora(*p, gun, m, me, dt);
     static float turn = 0;                         // giro comum: os selos ficam espalhados por igual
     turn = remainderf(turn + dt * 2.2f, 2 * (float)M_PI);
     static float heldAt = 0;
@@ -1447,14 +1666,14 @@ static void runMec(Obj player, Obj gun, Obj ammo, Obj gunData, bool paused) {
         }
         s.age += dt;
         V3 at = posOf(tr);
-        bool done = false, pinned = false;         // pinned: o desenho fica preso no heroi
+        bool done = false, pinned = false, fixed = false;         // pinned: o desenho fica preso no heroi; fixed: fica em "at"
         int look = s.kind;
         float face = s.ang, zoom = 1;
         if (s.kind == WILD) {                      // voa reto para onde o upgrade mandou, com cara de bala e nao do golpe principal
             hitting(s, proj, dt);
             vel(proj, cosf(s.ang) * 13 * gSt.speed, sinf(s.ang) * 13 * gSt.speed);
             turnTo(proj, s.ang);
-            look = p->type == COMBO ? 2 : p->type == SOULS ? 0 : 1;
+            look = p->type == COMBO ? 2 : p->type == SOULS ? 0 : p->type == GARDEN ? 4 : 1;
             bool mini = p->type == BOOMERANG && p->draw.count(4) && !p->draw[4].f.empty();       // machadinho girando
             if (mini) look = 4;
             zoom = gSt.size * (.4f + .6f * pop(s.age / .1f)) * (p->type == COMBO ? .42f : p->type == BOOMERANG && !mini ? 1.25f : 1);
@@ -1540,6 +1759,85 @@ static void runMec(Obj player, Obj gun, Obj ammo, Obj gunData, bool paused) {
                 vel(proj, vx, vy);
                 look = s.pose; face = 0; zoom = body;
                 done = s.age > life;
+            }
+        } else if (p->type == GARDEN) {
+            auto gain = [&](int hits) { if (!gFlora.on) gFlora.charge = fminf(1, gFlora.charge + hits / fmaxf(5, M(m, "carga"))); };
+            if (s.kind < 2) {                      // rajada do leque: abre enquanto avanca
+                float life = .42f, k = 1.45f * (1 - .75f * s.age / life);
+                vel(proj, cosf(s.ang) * speed * k, sinf(s.ang) * speed * k);
+                turnTo(proj, s.ang);
+                zoom = size * .72f * (.55f + .6f * easeOut(s.age / .3f)) * (gFlora.on ? 1.3f : 1);
+                done = s.age >= life;
+                if ((s.sweep -= dt) <= 0 || done) { s.sweep = .05f; gain(hitArea(*p, proj, go, {at.x + cosf(s.ang) * .35f * zoom, at.y + sinf(s.ang) * .35f * zoom, 0}, 1.1f * zoom)); }
+            } else if (s.kind == 2) {              // polen: voa, para e puxa; no fim desabrocha
+                float ray = clampf(M(m, "raio"), .5f, 6) * gSt.size, hold = clampf(M(m, "polen"), .3f, 10);
+                if (!s.step) {
+                    vel(proj, cosf(s.ang) * 12, sinf(s.ang) * 12);
+                    zoom = .35f * pop(s.age / .12f);
+                    if (s.age * 12 >= s.dir.z) { s.step = 1; s.clock = 0; hitAgain(proj); }
+                } else {
+                    vel(proj, 0, 0);
+                    s.clock += dt;
+                    zoom = ray / 1.45f * (.3f + .7f * pop(s.clock / .28f)) * fmaxf(.25f, fminf(1, (hold - s.clock) / .18f));      // encolhe antes de abrir
+                    if (s.dir.x < 5) { s.dir.x = 9; gain(hitArea(*p, proj, go, at, ray * .55f)); }
+                    if (s.clock >= hold) {
+                        done = true;
+                        spawn(*p, gun, 5, at, 0, 1.2f, 1, clampf(M(m, "raio"), .5f, 6) * .62f);
+                        for (int j = 0, k = std::min(20, (int)M(m, "explosao") + gSt.bounce); j < k; j++) spawn(*p, gun, 4, at, j * 2 * (float)M_PI / k, .3f, .8f, .24f);
+                    }
+                }
+                turnTo(proj, 0); face = 0;
+            } else if (s.kind == 3) {              // chicote: estala, prende e traz
+                float reach = clampf(M(m, "alcance"), 1, 12) * (.6f + .4f * gSt.size) * (gFlora.on ? 1.2f : 1), life = .46f;
+                goTo(proj, at, me, dt, 90);
+                zoom = reach / 2.9f;
+                at = {me.x + cosf(s.ang) * reach * .5f, me.y + sinf(s.ang) * reach * .5f, 0}; fixed = true;
+                turnTo(proj, s.ang);
+                if (s.age > .09f && s.age < .3f && (s.sweep -= dt) <= 0) {
+                    s.sweep = .05f;
+                    for (int j = 0; j < 4 && callV<uint8_t>(mGameObject_get_activeSelf0, go, 0); j++) { float d = reach * (.2f + .24f * j); gain(hitArea(*p, proj, go, {me.x + cosf(s.ang) * d, me.y + sinf(s.ang) * d, 0}, .17f * reach)); }
+                }
+                if (!s.step && s.age > .15f) {
+                    s.step = 1;
+                    if (gFoes.empty()) findFoes(me, 9);
+                    for (auto &f : gFoes) {
+                        float dx = f.at.x - me.x, dy = f.at.y - me.y, u = dx * cosf(s.ang) + dy * sinf(s.ang), w = fabsf(dy * cosf(s.ang) - dx * sinf(s.ang));
+                        Obj tr = u > .5f && u < reach * 1.08f && w < .2f * reach + .25f && gHooks.size() < 40 ? alive(f.tr) : nullptr;
+                        if (tr) { gHooks.push_back({il2cpp_gchandle_new_weakref(tr, false), f.res, .5f, s.ang}); s.dir.z = 7; }
+                    }
+                    // amarelo + rosa: o cometa passa com uma galaxia aberta e as estrelas dela viram uma constelacao que floresce no chao
+                    if (!s.extra) for (size_t j = 0; j < count; j++) if (gShots[j].proj && gShots[j].kind == 2 && gShots[j].step == 1 && gShots[j].dir.y < 5) {
+                        gShots[j].dir.y = 9;       // uma vez por galaxia
+                        V3 c = gShots[j].see;
+                        spawn(*p, gun, 7, c, 0, clampf(M(m, "constelacao"), .05f, 20), 1, clampf(M(m, "raio"), .5f, 6) * 1.1f);
+                    }
+                }
+                if (s.age >= life) { done = true; if (s.dir.z > 5) spawn(*p, gun, 5, {me.x + cosf(s.ang) * 1.5f, me.y + sinf(s.ang) * 1.5f, 0}, 0, clampf(M(m, "aperto"), .05f, 20), 1, .95f); }
+            } else if (s.kind == 4) {              // petala: persegue
+                if (!s.step) { s.step = 1; extra(s, proj, 0); }
+                int was = s.left;
+                V3 e;
+                if (hitting(s, proj, dt) && nearest(tr, e)) steer(s, proj, at, e, 10 * gSt.speed, s.age < .15f ? 0 : 11, dt); else vel(proj, cosf(s.ang) * 7 * gSt.speed, sinf(s.ang) * 7 * gSt.speed);
+                if (s.left < was) gain(was - s.left);
+                turnTo(proj, s.ang); face = s.ang; zoom = gSt.size * pop(s.age / .16f);
+                done = s.age > 2.2f;
+            } else if (s.kind == 7) {              // constelacao: liga as estrelas e so entao acerta
+                vel(proj, 0, 0); turnTo(proj, 0); face = 0; look = 9; zoom = s.reach / 1.4f;
+                if (!s.step && s.age > .27f) { s.step = 1; put<int32_t>(proj, fProjectile_piercing, 999); gain(hitArea(*p, proj, go, at, s.reach)); }
+                done = s.age > .72f;
+            } else if (s.kind == 5) {              // flor que desabrocha no lugar
+                vel(proj, 0, 0); turnTo(proj, 0); face = 0; zoom = s.reach / 1.4f;
+                if (!s.step && s.age > .07f) { s.step = 1; put<int32_t>(proj, fProjectile_piercing, 999); gain(hitArea(*p, proj, go, at, s.reach)); }
+                done = s.age > .42f;
+            } else {                               // redemoinho: ronda o heroi ou caca o inimigo mais proximo
+                float before = s.age - dt;
+                put<int32_t>(proj, fProjectile_piercing, 999);
+                V3 e;
+                if (s.step) { s.dir.z += dt * 1.7f; float rad = 3.1f * easeOut(s.age / .8f); goTo(proj, at, {me.x + cosf(s.dir.z) * rad, me.y + sinf(s.dir.z) * rad * .8f, 0}, dt, 20); }
+                else if (nearest(tr, e)) steer(s, proj, at, e, 3.4f * gSt.speed, 5, dt); else vel(proj, 0, 0);
+                turnTo(proj, 0); face = 0; zoom = gSt.size * .85f * pop(s.age / .3f) * fmaxf(.1f, fminf(1, (s.next - s.age) / .25f));
+                if ((int)(before / .4f) != (int)(s.age / .4f)) { hitAgain(proj); gain(hitArea(*p, proj, go, {at.x, at.y - .3f * zoom, 0}, 1.05f * gSt.size)); }
+                done = s.age > s.next;
             }
         } else if (p->type == COMBO) {
             if (s.kind < 2) {                      // corte: varre um arco em volta do heroi
@@ -1655,18 +1953,18 @@ static void runMec(Obj player, Obj gun, Obj ammo, Obj gunData, bool paused) {
             turnTo(proj, s.ang); zoom = gSt.size * (.4f + .6f * pop(s.age / .1f)) * fmaxf(.15f, fminf(1, (.5f - s.age) / .14f));
             done = s.age > .5f;
         }
-        bool big = s.kind == WILD || p->type == SOULS ? false : p->type == COMBO ? s.kind != 3 : p->type == SEAL ? s.kind != 1 : s.kind == 0;
+        bool big = s.kind == WILD || p->type == SOULS || p->type == GARDEN ? false : p->type == COMBO ? s.kind != 3 : p->type == SEAL ? s.kind != 1 : s.kind == 0;
         if (big && (done || (s.sweep -= dt) <= 0)) { s.sweep = .05f; hitArea(*p, proj, go, at, s.reach); }
-        if (pinned) s.see = me;
+        if (pinned || fixed) s.see = pinned ? me : at;
         else {                                     // antecipa o movimento e corrige aos poucos
             struct { float x, y; } v = get<decltype(v)>(get<Obj>(proj, fProjectile_move), fMoveComponent2D__vector);
             s.see.x += v.x * dt; s.see.y += v.y * dt;
             float dx = at.x - s.see.x, dy = at.y - s.see.y, k = dx * dx + dy * dy > 1 ? 1 : .35f;
             s.see.x += dx * k; s.see.y += dy * k;
         }
-        if (p->type == SOULS ? s.kind == 1 : s.kind == 1 || s.kind == 2 || s.kind == 3) if (p->type != COMBO || s.kind != 1) face = look == 3 ? 0 : s.ang;    // ja com a curva deste quadro
+        if (p->type == GARDEN) ; else if (p->type == SOULS ? s.kind == 1 : s.kind == 1 || s.kind == 2 || s.kind == 3) if (p->type != COMBO || s.kind != 1) face = look == 3 ? 0 : s.ang;    // ja com a curva deste quadro
         if (s.kind == 2 && s.body > 0) { struct { float x, y; } v = get<decltype(v)>(get<Obj>(proj, fProjectile_move), fMoveComponent2D__vector); showBody(*p, s, s.see, zoom, fabsf(v.x) + fabsf(v.y)); }
-        else if (callV<uint8_t>(mGameObject_get_activeSelf0, go, 0)) show(*p, s, look, s.see, face, zoom, dt, p->type == SOULS && s.kind == 2 ? s.clock : -1);
+        else if (callV<uint8_t>(mGameObject_get_activeSelf0, go, 0)) show(*p, s, look, s.see, face, zoom, dt, (p->type == SOULS && s.kind == 2) || (p->type == GARDEN && s.kind == 2) ? s.clock : -1);
         if (done) {
             bool boom = p->type != BOOMERANG || s.kind != 0;
             if (p->type == SOULS && s.kind == 2) look = 2;
@@ -2389,6 +2687,10 @@ static void resetCustom() {                        // partida nova: a cena antig
     gShots.clear();
     gLastAmmo = -1;
     gCorpses = 0;
+    gFlora = {};
+    freeFoes();
+    for (auto &h : gHooks) il2cpp_gchandle_free(h.tr);
+    gHooks.clear();
     bool had = false;
     for (auto &p : gPacks) for (auto &u : p.ups) had |= u.count, u.count = 0;
     if (had) publishPacks(gPacks);
@@ -2477,6 +2779,7 @@ static void tick(Obj gc) {
     }
     gFrame++;
     if (takePacks()) {                                                   // pacotes novos: refaz as armas deles
+        endFlora();
         stopFx();
         endShots();
         for (auto f = gFused.begin(); f != gFused.end();) if (f->first[0] == '#') f = gFused.erase(f); else ++f;
@@ -2672,6 +2975,12 @@ static bool bad(JNIEnv *e, const char *where) {
     return true;
 }
 
+static jbyteArray nBundle(JNIEnv *e, jclass) {       // zip com os herois que vem dentro do programa
+    jsize n = (jsize)(packs_zip_end - packs_zip);
+    jbyteArray r = e->NewByteArray(n);
+    if (r) e->SetByteArrayRegion(r, 0, n, (const jbyte *)packs_zip);
+    return r;
+}
 static jint nBuild(JNIEnv *, jclass) { return MOD_VERSION; }
 
 static bool startMenu(JNIEnv *e) {
@@ -2720,7 +3029,7 @@ static bool startMenu(JNIEnv *e) {
         {"version", "()I", (void *)nVersion}, {"list", "(I)Ljava/lang/String;", (void *)nList},
         {"hero", "(Ljava/lang/String;)V", (void *)nHero},
         {"packs", "(Ljava/lang/String;)V", (void *)nPacks},
-        {"build", "()I", (void *)nBuild},
+        {"build", "()I", (void *)nBuild}, {"bundle", "()[B", (void *)nBundle},
         {"status", "()Ljava/lang/String;", (void *)nStatus}, {"missing", "()Ljava/lang/String;", (void *)nMissing}};
     e->RegisterNatives(menu, nm, sizeof nm / sizeof *nm);
     if (bad(e, "RegisterNatives")) return false;
