@@ -31,6 +31,14 @@ Em **Armas > Fundidas** há 12 armas prontas; em **Criar fusão** dá para junta
 
 Três espaços com nome, aparência, cor, arma inicial e quantos poderes quiser. O herói ativo entra sozinho em toda partida.
 
+### Tudo liberado
+
+Na tela inicial, o mod libera no save do aparelho os heróis, armas e runas que o jogo vende por almas. A loja não é alterada. Sem `--separado`, isso vale para o seu save principal.
+
+### Heróis novos
+
+A pasta `packs/` tem personagens com arma e upgrades próprios, que o jogo baixa sozinho. Veja `packs/README.md` para criar outros.
+
 ## Se der problema
 
 - O jogo fecha ao abrir: teste o APK original reassinado, sem o mod. Se também fechar, é a proteção do APK.

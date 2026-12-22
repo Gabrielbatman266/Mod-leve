@@ -48,6 +48,7 @@ struct Method { void *methodPointer; void *virtualMethodPointer; void *invoker; 
   X(void, il2cpp_field_get_value, (Obj, Field, void *)) \
   X(void, il2cpp_field_set_value, (Obj, Field, void *)) \
   X(Obj, il2cpp_object_new, (Klass)) \
+  X(Obj, il2cpp_array_new, (Klass, uintptr_t)) \
   X(void, il2cpp_field_static_get_value, (Field, void *)) \
   X(void, il2cpp_runtime_class_init, (Klass)) \
   X(void *, il2cpp_class_get_type, (Klass)) \
@@ -72,6 +73,7 @@ API(X)
 #define CS "Assembly-CSharp.dll"
 #define UC "UnityEngine.CoreModule.dll"
 #define UA "UnityEngine.AnimationModule.dll"
+#define UI "UnityEngine.ImageConversionModule.dll"
 #define UJ "UnityEngine.AndroidJNIModule.dll"
 
 #define CLASSES(C) \
@@ -106,6 +108,13 @@ API(X)
   C(Animator, UA, "UnityEngine", "Animator") \
   C(Shooter, CS, "flanne", "Shooter") \
   C(PointAtMouse, CS, "flanne", "PointAtMouse") \
+  C(StateMachine, CS, "", "StateMachine") \
+  C(TitleScreenController, CS, "flanne.TitleScreen", "TitleScreenController") \
+  C(SaveSystem, CS, "flanne", "SaveSystem") \
+  C(Texture, UC, "UnityEngine", "Texture") \
+  C(Texture2D, UC, "UnityEngine", "Texture2D") \
+  C(Sprite, UC, "UnityEngine", "Sprite") \
+  C(ImageConversion, UI, "UnityEngine", "ImageConversion") \
   C(ObjectPooler, CS, "flanne", "ObjectPooler") \
   C(AndroidJNI, UJ, "UnityEngine", "AndroidJNI")
 #define C(v, img, ns, n) static Klass k##v;
@@ -166,6 +175,18 @@ CLASSES(C)
   F(Behaviour, set_enabled, 1, "Boolean") \
   F(SpriteRenderer, set_color, 1, "Color") \
   F(Animator, set_runtimeAnimatorController, 1, "RuntimeAnimatorController") \
+  F(SpriteRenderer, set_sprite, 1, "Sprite") \
+  F(StateMachine, LateUpdate, 0, "") \
+  F(SaveSystem, get_data, 0, "") \
+  F(SaveSystem, IsUnlock, 1, "Int32") \
+  F(SaveSystem, UnclockItem, 2, "Int32,Boolean") \
+  F(SaveSystem, GetRuneLv, 1, "Int32") \
+  F(SaveSystem, SetRuneLv, 3, "Int32,Int32,Boolean") \
+  F(SaveSystem, Save, 1, "Boolean") \
+  F(UObject, set_hideFlags, 1, "HideFlags") \
+  F(Texture, set_filterMode, 1, "FilterMode") \
+  F(Sprite, Create, 4, "Texture2D,Rect,Vector2,Single") \
+  F(ImageConversion, LoadImage, 3, "Texture2D,Byte[],Boolean") \
   F(ObjectPooler, AddObject, 5, "String,GameObject") \
   F(AndroidJNI, GetJavaVM, 0, "")
 #define F(K, M, n, t) static Method *m##K##_##M##n;
@@ -186,7 +207,7 @@ METHODS(F)
   D(PowerupGenerator, devilDealProfile) D(PowerupGenerator, characterPool) \
   D(PowerupPoolProfile, powerupPool) D(PowerupTreePoolProfile, powerupPoolProfile) \
   D(GameTimer, SharedInstance) D(ObjectPooler, SharedInstance) \
-  D(PlayerController, playerAnimator) D(GunEvolution, gunData) D(Gun, _shotTimer) \
+  D(PlayerController, playerAnimator) D(PlayerController, moveVec) D(GunEvolution, gunData) D(Gun, _shotTimer) \
   D(CharacterData, animController) D(CharacterData, passivePrefab) D(CharacterData, exclusivePowerups) \
   D(GunData, model) D(GunData, gunshotSFX) D(GunData, damage) D(GunData, shotCooldown) D(GunData, maxAmmo) \
   D(GunData, reloadDuration) D(GunData, numOfProjectiles) D(GunData, spread) D(GunData, knockback) \
@@ -290,7 +311,7 @@ static Obj typeOf(Klass k) { return k ? il2cpp_type_get_object(il2cpp_class_get_
 // ---------------------------------------------------------------- estado vindo do menu
 enum { STATS = 23, V_XP = 23, V_SPEED = 24, V_COUNT = 25 };       // 0..22 = StatType do jogo
 enum { T_GOD, T_AMMO, T_ONEHIT, T_FREEZE, T_COUNT };
-enum { A_HEAL = 1, A_KILL, A_LEVEL, A_FORWARD, A_POWERUP, A_ALL, A_GUN, A_FUSION, A_FUSE };
+enum { A_HEAL = 1, A_KILL, A_LEVEL, A_FORWARD, A_POWERUP, A_ALL, A_GUN, A_FUSION, A_FUSE, A_PACK };
 enum { CAT_TREE, CAT_HERO, CAT_DEVIL, CAT_OTHER };
 enum { S_FIRE = 0, S_AMMO = 2, S_DAMAGE = 3, S_PROJ = 6, S_BOUNCE = 13, S_PIERCE = 14, S_MAXHP = 15, S_SIZE = 16, S_PICKUP = 17, S_VISION = 18 };
 
@@ -299,7 +320,7 @@ static std::atomic<bool> gTog[T_COUNT];
 struct Action { int id, arg; };
 static std::mutex gMx;
 static std::vector<Action> gQueue;
-static std::u16string gList[4], gStatus;
+static std::u16string gList[6], gStatus;
 static std::string gHeroCfg;               // "aparencia|cor|arma|poder,poder"
 static std::atomic<bool> gHeroDirty{false};
 static std::atomic<int> gVersion{0};
@@ -514,6 +535,207 @@ static Obj fuseModels(Obj ga, Obj gb) {
     return a;
 }
 
+// ---------------------------------------------------------------- pacotes (herois e armas baixados do GitHub)
+struct Upgrade { std::u16string name, desc; std::string field; float val; int count; };
+struct Pack {
+    std::string id, dir;
+    std::u16string name, credit, gun, gunDesc;
+    std::string powers, base, bullets;
+    int fw = 16, fh = 16;
+    float ppu = 20, gunPpu = 20;
+    std::vector<std::pair<int, int>> idle, walk, shoot;
+    Fusion d{};
+    std::vector<Upgrade> ups;
+    std::map<int, uintptr_t> frames;               // quadro -> Sprite
+    uintptr_t tex = 0, gunSprite = 0;
+};
+static std::vector<Pack> gPacks, gPacksNew;        // gPacksNew: lido pelo menu, protegido por gMx
+static std::atomic<bool> gPacksReady{false};
+static int64_t gShotAt;
+static std::string gLook;                          // aparencia atual: heroi do jogo ou "@pacote"
+
+static std::u16string utf8(const std::string &s) {
+    std::u16string r;
+    for (size_t i = 0; i < s.size();) {
+        unsigned char c = s[i++];
+        int n = c < 0x80 ? 0 : c < 0xE0 ? 1 : c < 0xF0 ? 2 : 3;
+        uint32_t u = n == 0 ? c : c & (0x3F >> n);
+        while (n-- > 0 && i < s.size()) u = u << 6 | (s[i++] & 0x3F);
+        if (u < 0x10000) r += (char16_t)u;
+        else { u -= 0x10000; r += (char16_t)(0xD800 + (u >> 10)); r += (char16_t)(0xDC00 + (u & 0x3FF)); }
+    }
+    return r;
+}
+static std::string readFile(const std::string &p, size_t max) {
+    std::string r;
+    if (FILE *f = fopen(p.c_str(), "rb")) {
+        char b[4096];
+        for (size_t n; r.size() <= max && (n = fread(b, 1, sizeof b, f)) > 0;) r.append(b, n);
+        fclose(f);
+    }
+    return r.size() > max ? "" : r;
+}
+static float clampf(float v, float a, float b) { return std::isfinite(v) ? fminf(b, fmaxf(a, v)) : a; }
+
+static bool parsePack(const std::string &dir, const std::string &id, Pack &p) {
+    p.id = id; p.dir = dir + "/" + id;
+    std::string t = readFile(p.dir + "/pack.txt", 16384);
+    p.d = {nullptr, nullptr, nullptr, nullptr, nullptr, .3f, 10, 1, 1, 10, 1, 0, 0};
+    auto frames = [](const std::string &v) {
+        std::vector<std::pair<int, int>> r;
+        for (auto &q : split(v, ',')) { int x, y; if (sscanf(q.c_str(), "%d:%d", &x, &y) == 2 && x >= 0 && y >= 0 && x < 256 && y < 256 && r.size() < 32) r.push_back({x, y}); }
+        return r;
+    };
+    for (auto l : split(t, '\n')) {
+        for (char &c : l) if (c == '\t' || c == '\r') c = ' ';
+        size_t e = l.find('=');
+        if (l.empty() || l[0] == '#' || e == std::string::npos) continue;
+        std::string k = l.substr(0, e), v = l.substr(e + 1);
+        while (!v.empty() && v.back() == ' ') v.pop_back();
+        float n = strtof(v.c_str(), nullptr);
+        if (k == "nome") p.name = utf8(v);
+        else if (k == "credito") p.credit = utf8(v);
+        else if (k == "quadro") { if (sscanf(v.c_str(), "%d,%d", &p.fw, &p.fh) != 2) return false; }
+        else if (k == "ppu") p.ppu = clampf(n, 4, 400);
+        else if (k == "parado") p.idle = frames(v);
+        else if (k == "andar") p.walk = frames(v);
+        else if (k == "atirar") p.shoot = frames(v);
+        else if (k == "poderes") p.powers = v;
+        else if (k == "arma") p.gun = utf8(v);
+        else if (k == "arma_texto") p.gunDesc = utf8(v);
+        else if (k == "arma_base") p.base = v;
+        else if (k == "arma_ppu") p.gunPpu = clampf(n, 4, 400);
+        else if (k == "balas") p.bullets = v;
+        else if (k == "intervalo") p.d.cd = clampf(n, .05f, 3);
+        else if (k == "pente") p.d.ammo = (int)clampf(n, 1, 200);
+        else if (k == "recarga") p.d.reload = clampf(n, .1f, 10);
+        else if (k == "tiros") p.d.shots = (int)clampf(n, 1, 12);
+        else if (k == "abertura") p.d.spread = clampf(n, 0, 360);
+        else if (k == "dano") p.d.power = clampf(n, .1f, 20);
+        else if (k == "ricochete") p.d.bounce = (int)clampf(n, 0, 20);
+        else if (k == "perfurar") p.d.pierce = (int)clampf(n, 0, 99);
+        else if (k == "upgrade" && p.ups.size() < 9) {
+            auto u = split(v, ';');
+            if (u.size() == 4) p.ups.push_back({utf8(u[0]), utf8(u[1]), u[2], strtof(u[3].c_str(), nullptr), 0});
+        }
+    }
+    if (p.walk.empty()) p.walk = p.idle;
+    if (p.shoot.empty()) p.shoot = p.idle;
+    return !p.name.empty() && !p.idle.empty() && p.fw > 0 && p.fh > 0 && p.fw <= 512 && p.fh <= 512;
+}
+
+static void publishPacks(const std::vector<Pack> &v) {   // lista 4: armas novas e seus upgrades; id = pacote*10+upgrade
+    std::u16string s;
+    for (size_t i = 0; i < v.size(); i++) {
+        if (v[i].gun.empty()) continue;
+        s += num(i * 10) + u"\t0\t0\t1\t" + v[i].gun + u"\t" + v[i].gunDesc + u"\t" + wide("#" + v[i].id) + u"\n";
+        for (size_t j = 0; j < v[i].ups.size(); j++)
+            s += num(i * 10 + j + 1) + u"\t1\t" + num(v[i].ups[j].count) + u"\t1\t" + v[i].ups[j].name + u"\t" + v[i].ups[j].desc + u"\t" + wide("#" + v[i].id) + u"\n";
+    }
+    { std::lock_guard<std::mutex> l(gMx); gList[4] = s; }
+    gVersion++;
+}
+
+static void loadPacks(const std::string &dir) {          // chamado pelo menu
+    std::vector<Pack> v;
+    for (auto id : split(readFile(dir + "/index.txt", 8192), '\n')) {
+        while (!id.empty() && (id.back() == '\r' || id.back() == ' ')) id.pop_back();
+        bool ok = !id.empty() && id.size() <= 40;
+        for (char c : id) ok &= (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-';
+        Pack p;
+        if (ok && v.size() < 50 && parsePack(dir, id, p)) v.push_back(p);
+    }
+    std::u16string s;                                    // lista 5: herois novos (descricao = nome da arma)
+    for (size_t i = 0; i < v.size(); i++)
+        s += num(i) + u"\t0\t0\t0\t" + v[i].name + u"\t" + v[i].gun + u"\t@" + wide(v[i].id + ":" + v[i].powers) + u"\n";
+    publishPacks(v);
+    { std::lock_guard<std::mutex> l(gMx); gList[5] = s; gPacksNew = v; }
+    gPacksReady = true;
+    gHeroDirty = true;
+}
+
+static Pack *packById(const std::string &id) { for (auto &p : gPacks) if (p.id == id) return &p; return nullptr; }
+
+static Obj loadTexture(const std::string &path, int &w, int &h) {
+    std::string b = readFile(path, 1 << 20);
+    if (b.size() < 33 || memcmp(b.data(), "\x89PNG\r\n\x1a\n", 8)) return nullptr;
+    auto be = [&](int o) { return (int)((uint32_t)(uint8_t)b[o] << 24 | (uint8_t)b[o + 1] << 16 | (uint8_t)b[o + 2] << 8 | (uint8_t)b[o + 3]); };
+    w = be(16); h = be(20);
+    if (w <= 0 || h <= 0 || w > 2048 || h > 2048) return nullptr;
+    static Method *ctor = findMethod(kTexture2D, ".ctor", 2, "Int32,Int32");
+    static Klass byteK = il2cpp_class_from_name(il2cpp_get_corlib(), "System", "Byte");
+    if (!ctor || !byteK) return nullptr;
+    Obj t = il2cpp_object_new(kTexture2D);
+    int32_t two = 2;
+    void *ca[] = {&two, &two};
+    call(ctor, t, ca);
+    Obj data = il2cpp_array_new(byteK, b.size());
+    memcpy((char *)data + il2cpp_array_object_header_size(), b.data(), b.size());
+    uint8_t no = 0;
+    void *la[] = {t, data, &no};
+    if (!callV<uint8_t>(mImageConversion_LoadImage3, nullptr, 0, la)) return nullptr;
+    callI(mTexture_set_filterMode1, t, 0);               // pixel art nitida
+    callI(mUObject_set_hideFlags1, t, 61);               // nao some na troca de fase
+    return t;
+}
+static Obj makeSprite(Obj tex, float x, float y, float w, float h, float ppu) {
+    float r[4] = {x, y, w, h}, piv[2] = {.5f, .5f};
+    void *a[] = {tex, r, piv, &ppu};
+    Obj s = call(mSprite_Create4, nullptr, a);
+    if (s) callI(mUObject_set_hideFlags1, s, 61);
+    return s;
+}
+static Obj frameOf(Pack &p, std::pair<int, int> f) {
+    int id = f.second * 256 + f.first;
+    auto it = p.frames.find(id);
+    if (it != p.frames.end()) return it->second ? il2cpp_gchandle_get_target(it->second) : nullptr;
+    if (p.frames.empty()) {                              // primeira vez: recorta tudo de uma vez
+        int w = 0, h = 0;
+        Obj t = loadTexture(p.dir + "/hero.png", w, h);
+        if (t) p.tex = il2cpp_gchandle_new(t, false);
+        for (auto *l : {&p.idle, &p.walk, &p.shoot}) for (auto &q : *l) {
+            uintptr_t &slot = p.frames[q.second * 256 + q.first];
+            if (slot || !t || (q.first + 1) * p.fw > w || (q.second + 1) * p.fh > h) continue;
+            if (Obj s = makeSprite(t, q.first * p.fw, h - (q.second + 1) * p.fh, p.fw, p.fh, p.ppu)) slot = il2cpp_gchandle_new(s, false);
+        }
+        return frameOf(p, f);
+    }
+    return nullptr;
+}
+
+static void enable(Obj behaviour, bool on) { uint8_t v = on; void *a[] = {&v}; if (behaviour) call(mBehaviour_set_enabled1, behaviour, a); }
+
+// anima o heroi do pacote no lugar da animacao do jogo
+static void animatePack(Obj player, Obj health) {
+    if (gLook.empty() || gLook[0] != '@') return;
+    Pack *p = packById(gLook.substr(1));
+    Obj an = get<Obj>(player, fPlayerController_playerAnimator), spr = get<Obj>(player, fPlayerController_playerSprite);
+    if (!p || !an || !spr) return;
+    if (callV<int32_t>(mHealth_get_HP0, health, 1) <= 0) { enable(an, true); return; }   // a morte usa a animacao do jogo
+    struct V3 { float x, y, z; } m = get<V3>(player, fPlayerController_moveVec);
+    int64_t t = nowMs();
+    auto &l = t - gShotAt < 130 ? p->shoot : fabsf(m.x) + fabsf(m.y) > .01f ? p->walk : p->idle;
+    Obj f = frameOf(*p, l[(t / 120) % l.size()]);
+    if (!f) return;                                      // imagem com problema: fica a aparencia normal
+    enable(an, false);
+    callO(mSpriteRenderer_set_sprite1, spr, f);
+}
+
+// troca o desenho da arma no modelo copiado
+static void dressGun(Pack &p, Obj model) {
+    if (!p.gunSprite) {
+        int w = 0, h = 0;
+        if (Obj t = loadTexture(p.dir + "/gun.png", w, h)) if (Obj s = makeSprite(t, 0, 0, w, h, p.gunPpu)) p.gunSprite = il2cpp_gchandle_new(s, false);
+    }
+    Obj s = p.gunSprite ? il2cpp_gchandle_get_target(p.gunSprite) : nullptr;
+    if (!s) return;
+    for (Obj an : parts(model, kAnimator)) {
+        enable(an, false);
+        auto r = parts(call(mComponent_get_gameObject0, an), kSpriteRenderer);
+        if (!r.empty()) callO(mSpriteRenderer_set_sprite1, r[0], s);
+    }
+}
+
 static Fused *buildFused(const std::string &key) {
     auto f = gFused.find(key);
     if (f != gFused.end()) return &f->second;
@@ -521,6 +743,7 @@ static Fused *buildFused(const std::string &key) {
     std::vector<Entry *> src;
     Fusion d{};
     std::u16string name;
+    Pack *pack = nullptr;
     if (key[0] == 'F') {
         int i = atoi(key.c_str() + 1);
         if (i < 0 || i >= FUSIONS) return nullptr;
@@ -528,6 +751,12 @@ static Fused *buildFused(const std::string &key) {
         name = d.name;
         a = gunByKey(d.a); b = gunByKey(d.b);
         for (auto &n : split(d.bullets, ',')) if (Entry *e = gunByKey(n)) src.push_back(e);
+    } else if (key[0] == '#') {
+        if (!(pack = packById(key.substr(1)))) return nullptr;
+        d = pack->d;
+        name = pack->gun;
+        a = b = gunByKey(pack->base);
+        for (auto &n : split(pack->bullets, ',')) if (Entry *e = gunByKey(n)) src.push_back(e);
     } else {
         auto n = split(key.substr(1), '+');
         if (n.size() != 2) return nullptr;
@@ -549,7 +778,9 @@ static Fused *buildFused(const std::string &key) {
     if (!a || !b || src.empty()) return nullptr;
     Obj ga = il2cpp_gchandle_get_target(a->h), gb = il2cpp_gchandle_get_target(b->h);
     Obj pool = getStatic<Obj>(kObjectPooler, fObjectPooler_SharedInstance);
-    Obj model = fuseModels(ga, gb);
+    Obj model = nullptr;
+    if (!pack) model = fuseModels(ga, gb);
+    else if (Obj h = holder()) if ((model = cloneUnder(get<Obj>(ga, fGunData_model), call(mGameObject_get_transform0, h)))) dressGun(*pack, model);
     if (!model || !pool) return nullptr;
     void *ca[] = {ga};
     Obj data = call(mUObject_Instantiate1, nullptr, ca);
@@ -595,6 +826,7 @@ static void rotateBullets(Obj gun, Obj data) {
     bool shot = t > gLastTimer + .0001f;
     gLastTimer = t;
     if (!shot) return;
+    gShotAt = nowMs();
     auto f = gFused.find(gGunKey);
     if (f == gFused.end() || f->second.bullets.size() < 2 || il2cpp_gchandle_get_target(f->second.data) != data) return;
     loadBullet(data, f->second.bullets[++gBulletAt % f->second.bullets.size()]);
@@ -623,7 +855,7 @@ static void useGun(Obj player, Obj gun, Obj ammo, Entry &e) {
 static void useKey(Obj player, Obj gun, Obj ammo, const std::string &key) {
     if (key.empty()) return;
     if (Entry *e = gunByKey(key)) return useGun(player, gun, ammo, *e);
-    if (key[0] != 'F' && key[0] != 'L') return;
+    if (key[0] != 'F' && key[0] != 'L' && key[0] != '#') return;
     Fused *f = buildFused(key);
     if (!f) { LOG("fusao falhou: %s", key.c_str()); return; }
     Obj data = il2cpp_gchandle_get_target(f->data);
@@ -634,9 +866,29 @@ static void useKey(Obj player, Obj gun, Obj ammo, const std::string &key) {
     gGunKey = key;
 }
 
+static void upgradePack(Obj gunData, int id) {
+    int i = id / 10, j = id % 10 - 1;
+    if (i < 0 || i >= (int)gPacks.size() || j < 0 || j >= (int)gPacks[i].ups.size()) return;
+    auto f = gFused.find("#" + gPacks[i].id);
+    if (f == gFused.end() || il2cpp_gchandle_get_target(f->second.data) != gunData) return;   // so com a arma na mao
+    Upgrade &u = gPacks[i].ups[j];
+    if (u.count >= 5) return;
+    auto addI = [&](Field q, int max) { put<int32_t>(gunData, q, std::min(max, get<int32_t>(gunData, q) + (int)u.val)); };
+    if (u.field == "dano") for (auto &b : f->second.bullets) b.dmg *= clampf(u.val, .1f, 10);
+    else if (u.field == "perfurar") for (auto &b : f->second.bullets) b.pierce += (int)u.val;
+    else if (u.field == "ricochete") for (auto &b : f->second.bullets) b.bounce += (int)u.val;
+    else if (u.field == "tiros") addI(fGunData_numOfProjectiles, 20);
+    else if (u.field == "pente") addI(fGunData_maxAmmo, 400);
+    else if (u.field == "intervalo") put<float>(gunData, fGunData_shotCooldown, fmaxf(.03f, get<float>(gunData, fGunData_shotCooldown) * clampf(u.val, .2f, 5)));
+    else return;
+    u.count++;
+    loadBullet(gunData, f->second.bullets[gBulletAt % f->second.bullets.size()]);
+    publishPacks(gPacks);
+}
+
 // ---------------------------------------------------------------- heroi criado pelo jogador
 static std::map<std::string, uintptr_t> gPowers;   // poderes extras presos no heroi
-static std::string gLook, gTint, gHeroGun;
+static std::string gTint, gHeroGun;
 
 static void buildHeroes(Obj current) {
     freeList(gHeroes);
@@ -674,7 +926,7 @@ static void applyHero(Obj player, Obj gen, Obj gun, Obj ammo, Obj current) {
     if (f[0] != gLook) {
         Obj c = current;
         for (auto &e : gHeroes) if (e.key == f[0]) c = il2cpp_gchandle_get_target(e.h);
-        if (Obj an = get<Obj>(player, fPlayerController_playerAnimator)) callO(mAnimator_set_runtimeAnimatorController1, an, get<Obj>(c, fCharacterData_animController));
+        if (Obj an = get<Obj>(player, fPlayerController_playerAnimator)) enable(an, true), callO(mAnimator_set_runtimeAnimatorController1, an, get<Obj>(c, fCharacterData_animController));
         gLook = f[0];
     }
     if (f[1] != gTint) {
@@ -715,6 +967,9 @@ static void resetCustom() {                        // partida nova: a cena antig
         for (auto &b : f.second.bullets) { il2cpp_gchandle_free(b.go); if (b.sfx) il2cpp_gchandle_free(b.sfx); }
     }
     gFused.clear();
+    bool had = false;
+    for (auto &p : gPacks) for (auto &u : p.ups) had |= u.count, u.count = 0;
+    if (had) publishPacks(gPacks);
     for (auto &p : gPowers) il2cpp_gchandle_free(p.second);
     gPowers.clear();
     if (gHolder) il2cpp_gchandle_free(gHolder);
@@ -792,6 +1047,11 @@ static void tick(Obj gc) {
         gQueue.clear();
     }
     gFrame++;
+    if (gPacksReady.exchange(false)) {                                    // pacotes novos: refaz as armas deles
+        for (auto f = gFused.begin(); f != gFused.end();) if (f->first[0] == '#') f = gFused.erase(f); else ++f;
+        { std::lock_guard<std::mutex> l(gMx); gPacks = gPacksNew; }
+        gLook.clear();
+    }
     if (gFrame == 30) {                                                   // espera os pools ficarem prontos
         buildGuns();
         buildHeroes(hero);
@@ -801,6 +1061,7 @@ static void tick(Obj gc) {
     if (gFrame > 35 && gHeroDirty.exchange(false)) applyHero(player, gen, gun, ammo, hero);
     if (gFrame > 35 && gFrame % 20 == 0) keepTint(player);
     rotateBullets(gun, gunData);
+    animatePack(player, health);
 
     // estatisticas
     for (int s = 0; s < STATS; s++) {
@@ -868,6 +1129,10 @@ static void tick(Obj gc) {
         case A_FUSION:
             if (c.arg >= 0 && c.arg < FUSIONS) useKey(player, gun, ammo, "F" + std::to_string(c.arg));
             break;
+        case A_PACK:
+            if (c.arg % 10) upgradePack(gunData, c.arg);
+            else if (c.arg / 10 < (int)gPacks.size()) useKey(player, gun, ammo, "#" + gPacks[c.arg / 10].id);
+            break;
         case A_FUSE: {
             int a = c.arg / 1000, b = c.arg % 1000;
             if (a >= 0 && a < (int)gGuns.size() && b < (int)gGuns.size()) useKey(player, gun, ammo, "L" + gGuns[a].key + "+" + gGuns[b].key);
@@ -896,7 +1161,39 @@ static void tick(Obj gc) {
     gBeat = nowMs();
 }
 
+// ---------------------------------------------------------------- tudo liberado (na tela inicial)
+// So o que o jogo libera com almas ganhas jogando: herois, armas e runas. A loja fica como esta.
+static void unlockAll() {
+    if (!call(mSaveSystem_get_data0, nullptr)) return;
+    bool changed = false;
+    uint8_t no = 0;
+    auto item = [&](int32_t id) {
+        void *q[] = {&id}, *a[] = {&id, &no};
+        if (callV<uint8_t>(mSaveSystem_IsUnlock1, nullptr, 0, q)) return;
+        call(mSaveSystem_UnclockItem2, nullptr, a);
+        changed = true;
+    };
+    auto rune = [&](int32_t id) {
+        int32_t lv = 5;
+        void *q[] = {&id}, *a[] = {&id, &lv, &no};
+        if (callV<int32_t>(mSaveSystem_GetRuneLv1, nullptr, 5, q) >= lv) return;
+        call(mSaveSystem_SetRuneLv3, nullptr, a);
+        changed = true;
+    };
+    for (int i = 101; i <= 115; i++) item(i);
+    for (int i = 201; i <= 212; i++) item(i);
+    for (int i = 1; i <= 12; i++) rune(1000 + i), rune(2000 + i);
+    if (changed) { void *a[] = {&no}; call(mSaveSystem_Save1, nullptr, a); }        // salva so no aparelho
+    LOG("liberar tudo: %s", changed ? "feito" : "ja estava");
+}
+
 typedef void (*UpdateFn)(Obj, Method *);
+static UpdateFn gOrigLate;
+static void hookLate(Obj self, Method *m) {
+    gOrigLate(self, m);
+    static int wait = 0;                           // espera o jogo ler o progresso salvo
+    if (wait < 90 && il2cpp_object_get_class(self) == kTitleScreenController && ++wait == 90) unlockAll();
+}
 static UpdateFn gOrigUpdate;
 static void hookUpdate(Obj self, Method *m) {
     gOrigUpdate(self, m);
@@ -909,7 +1206,7 @@ static void nSet(JNIEnv *, jclass, jint id, jfloat v) { if (id >= 0 && id < V_CO
 static void nToggle(JNIEnv *, jclass, jint id, jboolean on) { if (id >= 0 && id < T_COUNT) gTog[id] = on; }
 static void nAct(JNIEnv *, jclass, jint id, jint arg) { std::lock_guard<std::mutex> l(gMx); if (gQueue.size() < 200) gQueue.push_back({id, arg}); }
 static jint nVersion(JNIEnv *, jclass) { return gVersion; }
-static jstring nList(JNIEnv *e, jclass, jint w) { std::lock_guard<std::mutex> l(gMx); return toJ(e, w >= 0 && w < 4 ? gList[w] : u""); }
+static jstring nList(JNIEnv *e, jclass, jint w) { std::lock_guard<std::mutex> l(gMx); return toJ(e, w >= 0 && w < 6 ? gList[w] : u""); }
 static jstring nStatus(JNIEnv *e, jclass) {   // vazio = fora de partida
     if (nowMs() - gBeat > 1500) return e->NewStringUTF("");
     std::lock_guard<std::mutex> l(gMx);
@@ -920,6 +1217,12 @@ static void nHero(JNIEnv *e, jclass, jstring js) {
     { std::lock_guard<std::mutex> l(gMx); gHeroCfg = c; }
     e->ReleaseStringUTFChars(js, c);
     gHeroDirty = true;
+}
+static void nPacks(JNIEnv *e, jclass, jstring js) {
+    const char *c = e->GetStringUTFChars(js, nullptr);
+    std::string dir = c;
+    e->ReleaseStringUTFChars(js, c);
+    loadPacks(dir);
 }
 static jstring nMissing(JNIEnv *e, jclass) { return e->NewStringUTF(gMissing.c_str()); }
 
@@ -975,6 +1278,7 @@ static bool startMenu(JNIEnv *e) {
         {"set", "(IF)V", (void *)nSet}, {"toggle", "(IZ)V", (void *)nToggle}, {"act", "(II)V", (void *)nAct},
         {"version", "()I", (void *)nVersion}, {"list", "(I)Ljava/lang/String;", (void *)nList},
         {"hero", "(Ljava/lang/String;)V", (void *)nHero},
+        {"packs", "(Ljava/lang/String;)V", (void *)nPacks},
         {"status", "()Ljava/lang/String;", (void *)nStatus}, {"missing", "()Ljava/lang/String;", (void *)nMissing}};
     e->RegisterNatives(menu, nm, sizeof nm / sizeof *nm);
     if (bad(e, "RegisterNatives")) return false;
@@ -1001,6 +1305,10 @@ static void *worker(void *) {
     if (mGameController_Update0) {
         gOrigUpdate = (UpdateFn)mGameController_Update0->methodPointer;
         __atomic_store_n(&mGameController_Update0->methodPointer, (void *)hookUpdate, __ATOMIC_RELEASE);
+    }
+    if (mStateMachine_LateUpdate0) {
+        gOrigLate = (UpdateFn)mStateMachine_LateUpdate0->methodPointer;
+        __atomic_store_n(&mStateMachine_LateUpdate0->methodPointer, (void *)hookLate, __ATOMIC_RELEASE);
     }
     il2cpp_thread_detach(t);
     LOG("pronto; faltando: [%s]", gMissing.c_str());

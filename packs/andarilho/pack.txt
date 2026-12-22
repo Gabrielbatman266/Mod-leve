@@ -1,0 +1,28 @@
+# Tomo, o Andarilho: pacote do Mod Leve. Linhas que comecam com # sao ignoradas.
+nome=Tomo, o Andarilho
+credito=Sprites: Ninja Adventure, de pixel-boy e AAA (CC0)
+# quadro do desenho em pixels e pixels por unidade (menor = heroi maior)
+quadro=16,16
+ppu=20
+# animacoes: coluna:linha de cada quadro, olhando para a direita
+parado=3:0
+andar=3:0,3:1,3:2,3:3
+atirar=3:4
+poderes=Scarlett,Luna
+arma=Grimório Antigo
+arma_texto=Páginas que lançam meteoros e esporos mágicos.
+arma_base=RevolverData
+arma_ppu=22
+balas=MeteorGun,SporeGunData
+intervalo=0.34
+pente=10
+recarga=1.1
+tiros=1
+abertura=16
+dano=1.2
+ricochete=0
+perfurar=1
+upgrade=Tinta Ardente;+30% de dano;dano;1.3
+upgrade=Página Extra;+1 magia por vez;tiros;1
+upgrade=Leitura Dinâmica;Magias 20% mais rápidas;intervalo;0.8
+upgrade=Livro Grosso;+6 no pente;pente;6

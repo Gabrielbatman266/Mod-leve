@@ -16,7 +16,7 @@ for c, m, argc, t in re.findall(r'\bF\((\w+), (\w+), (\d), "([\w,]*)"\)', src):
     ok = False
     for args in re.findall(r'[ .]' + m + r'\(([^)]*)\) \{', code.get(c, '')):
         p = [x.strip().split(' ')[0] for x in args.split(',')] if args.strip() else []
-        p = [{'int': 'Int32', 'float': 'Single', 'bool': 'Boolean', 'object': 'Object', 'string': 'String'}.get(x, x) for x in p]
+        p = [{'int': 'Int32', 'float': 'Single', 'bool': 'Boolean', 'object': 'Object', 'string': 'String', 'byte[]': 'Byte[]'}.get(x, x) for x in p]
         ok |= len(p) == int(argc) and (not t or p[:t.count(',') + 1] == t.split(','))
     if not ok: print('metodo ausente:', c, m, argc, t); bad += 1
 for c, f in re.findall(r'\bD\((\w{2,}), (\w+)\)', src):

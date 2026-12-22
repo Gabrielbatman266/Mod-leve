@@ -25,6 +25,13 @@ import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.TextView;
 
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -42,8 +49,9 @@ public final class Menu extends FrameLayout {
     static native String status();
     static native String missing();
     static native void hero(String cfg);
+    static native void packs(String dir);
 
-    static final int HEAL = 1, KILL = 2, LEVEL = 3, FORWARD = 4, POWERUP = 5, ALL = 6, GUN = 7, FUSION = 8, FUSE = 9;
+    static final int HEAL = 1, KILL = 2, LEVEL = 3, FORWARD = 4, POWERUP = 5, ALL = 6, GUN = 7, FUSION = 8, FUSE = 9, PACK = 10;
     static final int BG = 0xF2131019, RAIL = 0xFF1C1724, LINE = 0xFF3A3146, RED = 0xFFE5304B, CREAM = 0xFFF4E8D3, DIM = 0xFFA79DB3;
 
     static final float[] MUL = {.25f, .5f, .75f, 1, 1.25f, 1.5f, 2, 2.5f, 3, 4, 5, 7, 10, 15, 20};
@@ -69,7 +77,7 @@ public final class Menu extends FrameLayout {
     final List<Switch> switches = new ArrayList<>();
     final TextView[] chips = new TextView[4];
     final Items powerups = new Items(POWERUP), guns = new Items(-1);
-    final TextView[] gunChips = new TextView[4];
+    final TextView[] gunChips = new TextView[5];
     TextView mixText, mixGo;
     View mixBar;
     int gunCat = 0;
@@ -89,6 +97,7 @@ public final class Menu extends FrameLayout {
                 Menu m = new Menu(a);
                 a.addContentView(m, new ViewGroup.LayoutParams(-1, -1));
                 m.pushHero();
+                m.startPacks();
             }
         });
     }
@@ -241,8 +250,8 @@ public final class Menu extends FrameLayout {
     View gunPage() {
         LinearLayout l = new LinearLayout(getContext());
         l.setOrientation(LinearLayout.VERTICAL);
-        l.addView(chipRow(gunChips, "Fundidas", "Criar fusão", "Armas", "Evoluções"));
-        for (int i = 0; i < 4; i++) {
+        l.addView(chipRow(gunChips, "Fundidas", "Novas", "Fundir", "Armas", "Evoluções"));
+        for (int i = 0; i < 5; i++) {
             final int k = i;
             gunChips[i].setOnClickListener(new OnClickListener() { @Override public void onClick(View v) { gunCat = k; refreshLists(); } });
         }
@@ -350,6 +359,32 @@ public final class Menu extends FrameLayout {
         }
         for (int i = all.size() + 1; i % 4 != 0; i++) r.addView(new View(getContext()), new LinearLayout.LayoutParams(0, 1, 1));
 
+        head("Heróis novos (com arma e upgrades próprios)");
+        List<Item> fresh = parse(5);
+        r = null;
+        for (int i = 0; i < fresh.size(); i++) {
+            if (i % 3 == 0) { r = row(); creator.addView(r); }
+            final Item it = fresh.get(i);
+            final String[] k = it.key.split(":", 2);
+            chip(r, it.name, h.look.equals(k[0]), new Runnable() { @Override public void run() {
+                h.look = k[0];
+                h.tint = "";
+                h.gun = "#" + k[0].substring(1);
+                h.gunName = it.desc;
+                h.powers.clear();
+                for (String q : k[1].split(",")) if (q.length() > 0) h.powers.add(q);
+                heroChanged();
+            } });
+        }
+        if (r != null) for (int i = fresh.size(); i % 3 != 0; i++) r.addView(new View(getContext()), new LinearLayout.LayoutParams(0, 1, 1));
+        r = row();
+        r.addView(text(packMsg, 12, DIM, false), new LinearLayout.LayoutParams(0, -2, 1));
+        TextView dl = button("Baixar novos");
+        dl.setAlpha(loading ? .4f : 1);
+        dl.setOnClickListener(new OnClickListener() { @Override public void onClick(View v) { download(); } });
+        r.addView(dl, new LinearLayout.LayoutParams(-2, px(38)));
+        creator.addView(r);
+
         head("Cor");
         r = row();
         for (int i = 0; i < TINTS.length; i++) {
@@ -400,6 +435,84 @@ public final class Menu extends FrameLayout {
             creator.addView(r);
         }
         note("Os poderes de botão disparam juntos no mesmo botão de habilidade. Muitos poderes ao mesmo tempo podem pesar no celular.");
+    }
+
+    // ------------------------------------------------------------ pacotes baixados do GitHub
+    static final String SITE = "https://raw.githubusercontent.com/Gabrielbatman266/Mod-leve/main/packs/";
+    String packMsg = "";
+    boolean loading;
+
+    File packDir() { return new File(getContext().getFilesDir(), "modleve-packs"); }
+
+    void startPacks() {
+        if (new File(packDir(), "index.txt").exists()) packs(packDir().getPath());
+        else download();
+    }
+
+    void download() {
+        if (loading) return;
+        loading = true;
+        packMsg = "Baixando...";
+        drawCreator();
+        final File dir = packDir();
+        new Thread(new Runnable() { @Override public void run() {
+            String msg;
+            try { msg = fetchAll(dir); }
+            catch (Exception e) { msg = "Não consegui baixar. Confira a internet e tente de novo."; }
+            final String m = msg;
+            post(new Runnable() { @Override public void run() {
+                loading = false;
+                packMsg = m;
+                if (new File(dir, "index.txt").exists()) packs(dir.getPath());
+                drawCreator();
+            } });
+        } }).start();
+    }
+
+    /** Baixa tudo para arquivos temporarios; a lista so muda no fim, entao uma queda no meio nao estraga nada. */
+    static String fetchAll(File dir) throws IOException {
+        StringBuilder ok = new StringBuilder();
+        int n = 0, bad = 0;
+        for (String id : new String(fetch(SITE + "index.txt", 8192), "UTF-8").split("\\s+")) {
+            if (!id.matches("[a-z0-9-]{1,40}") || n >= 50) continue;
+            try {
+                byte[] t = fetch(SITE + id + "/pack.txt", 16384), h = fetch(SITE + id + "/hero.png", 1 << 20), g = fetch(SITE + id + "/gun.png", 1 << 20);
+                File d = new File(dir, id);
+                d.mkdirs();
+                save(new File(d, "pack.txt"), t);
+                save(new File(d, "hero.png"), h);
+                save(new File(d, "gun.png"), g);
+                ok.append(id).append('\n');
+                n++;
+            } catch (IOException e) { bad++; }
+        }
+        if (n == 0) throw new IOException("vazio");
+        save(new File(dir, "index.txt"), ok.toString().getBytes("UTF-8"));
+        return n + " heróis prontos" + (bad > 0 ? ", " + bad + " com erro" : "");
+    }
+
+    static byte[] fetch(String url, int max) throws IOException {
+        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+        c.setConnectTimeout(10000);
+        c.setReadTimeout(15000);
+        try {
+            if (c.getResponseCode() != 200) throw new IOException("http " + c.getResponseCode());
+            InputStream in = c.getInputStream();
+            ByteArrayOutputStream o = new ByteArrayOutputStream();
+            byte[] b = new byte[8192];
+            for (int k; (k = in.read(b)) > 0;) {
+                o.write(b, 0, k);
+                if (o.size() > max) throw new IOException("grande demais");
+            }
+            return o.toByteArray();
+        } finally { c.disconnect(); }
+    }
+
+    static void save(File f, byte[] b) throws IOException {
+        File t = new File(f.getPath() + ".tmp");
+        FileOutputStream o = new FileOutputStream(t);
+        try { o.write(b); } finally { o.close(); }
+        if (!t.renameTo(f)) throw new IOException("salvar");
     }
 
     void rename(final Hero h) {
@@ -524,6 +637,7 @@ public final class Menu extends FrameLayout {
             int t = Integer.parseInt(f[3]);
             info.setText(String.format(Locale.US, "Nível %s   Vida %s/%s   %d:%02d   %s", f[0], f[1], f[2], t / 60, t % 60, f[4]));
             gunNowName = f[4];
+            if (!gunNow.equals(f[5]) && gunCat == 1) seen = -1;       // trocou de arma: mostra os upgrades dela
             gunNow = f[5];
         } else info.setText("Entre numa partida para usar");
         int v = version();
@@ -531,22 +645,32 @@ public final class Menu extends FrameLayout {
     }
 
     void refreshLists() {
-        for (int i = 0; i < 4; i++) { mark(chips[i], i == cat); mark(gunChips[i], i == gunCat); }
+        for (int i = 0; i < 4; i++) mark(chips[i], i == cat);
+        for (int i = 0; i < 5; i++) mark(gunChips[i], i == gunCat);
         powerups.data.clear();
         guns.data.clear();
         if (inRun) {
             for (Item i : parse(0)) if (i.cat == cat) powerups.data.add(i);
             if (gunCat == 0) for (Item i : parse(2)) { i.cat = FUSION; i.repeat = true; guns.data.add(i); }
+            else if (gunCat == 1) for (Item i : parse(4)) {
+                boolean up = i.cat == 1;
+                if (up && !i.key.equals(gunNow)) continue;          // upgrades so da arma que esta na mao
+                if (up) i.name = "Upgrade: " + i.name + "  " + i.count + "/5";
+                i.cat = PACK;
+                i.repeat = !up;
+                guns.data.add(i);
+            }
             else for (Item i : parse(1)) {
-                if (gunCat == 1) i.cat = FUSE;
-                else if ((i.cat == 1) == (gunCat == 3)) i.cat = GUN;
+                if (gunCat == 2) i.cat = FUSE;
+                else if ((i.cat == 1) == (gunCat == 4)) i.cat = GUN;
                 else continue;
                 guns.data.add(i);
             }
             String h = list(3);
             if (h.length() > 0 && !h.equals(heroRaw)) { heroRaw = h; prefs.edit().putString("heroes", h).apply(); }
         }
-        mixBar.setVisibility(gunCat == 1 ? VISIBLE : GONE);
+        gunEmpty.setText(!inRun ? "Entre numa partida para ver as armas." : gunCat == 1 ? "Nenhuma arma nova ainda. Baixe em Criar herói." : "Nada aqui.");
+        mixBar.setVisibility(gunCat == 2 ? VISIBLE : GONE);
         gunEmpty.setVisibility(guns.data.isEmpty() ? VISIBLE : GONE);
         drawCreator();
         String miss = missing();
@@ -602,14 +726,14 @@ public final class Menu extends FrameLayout {
                 r.addView(button(""), p);
             }
             LinearLayout c = (LinearLayout) r.getChildAt(0);
-            ((TextView) c.getChildAt(0)).setText(it.count > 1 ? it.name + "  x" + it.count : it.name);
+            ((TextView) c.getChildAt(0)).setText(it.count > 1 && it.cat != PACK ? it.name + "  x" + it.count : it.name);
             TextView d = (TextView) c.getChildAt(1);
             d.setText(it.desc);
             d.setVisibility(it.desc.length() > 0 ? VISIBLE : GONE);
             TextView b = (TextView) r.getChildAt(1);
             final int a = action > 0 ? action : it.cat;
             final boolean picked = a == FUSE && (same(mixA, it) || same(mixB, it));
-            b.setText(a == GUN || a == FUSION ? "Usar" : a == FUSE ? (picked ? "Tirar" : "Escolher") : it.count > 0 ? "Pegar +1" : "Pegar");
+            b.setText(a == PACK ? (it.repeat ? "Usar" : it.count >= 5 ? "Máximo" : "Pegar") : a == GUN || a == FUSION ? "Usar" : a == FUSE ? (picked ? "Tirar" : "Escolher") : it.count > 0 ? "Pegar +1" : "Pegar");
             b.setOnClickListener(new OnClickListener() { @Override public void onClick(View v) { if (a == FUSE) mix(it); else act(a, it.id); } });
             return r;
         }
