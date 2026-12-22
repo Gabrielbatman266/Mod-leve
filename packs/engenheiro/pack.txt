@@ -1,0 +1,65 @@
+# Ravi, Engenheiro dos Farois: pacote do Mod Leve. Linhas que comecam com # sao ignoradas.
+# nome_v17: so aparece no Mod Leve 17 ou mais novo (os antigos nao conhecem o tipo "torreta")
+nome_v17=Ravi, Engenheiro dos Faróis
+credito=Desenho original do Mod Leve
+quadro=40,40
+ppu=32
+# animacoes: coluna:linha de cada quadro, olhando para a direita
+parado=0:0,0:0,1:0,1:0,2:0,2:0,3:0,3:0
+andar=0:1,1:1,2:1,3:1,4:1,5:1
+atirar=0:2
+# evoluido, o corpo muda: hero-0.png a hero-2.png, uma folha por evolucao; largura,altura do quadro;ppu
+deus=64,64;32
+texto=Quando todos os faróis da costa se apagaram, Ravi começou a desenhar outros no chão. O que ele risca, levanta.
+vida=4
+# efeitos do fx.png (coluna:linha)
+fx_quadro=96,96
+fx_ppu=32
+# um desenho por tipo de bala: capsula, 4 rebites, torreta, agulha, bomba, explosao, feixe, raio
+fx_bala=0:1,0:0,0:0,0:0,0:0,6:2,0:10,0:11,0:12,0:13,0:14
+fx_tiro=0:17,1:17,2:17,3:17,4:17
+fx_aura=0:18,1:18,2:18,3:18,4:18,5:18,6:18,7:18
+fx_rastro=0:19,1:19,2:19,3:19,4:19
+fx_impacto=0:16,1:16,2:16,3:16,4:16
+fx_icone=0:20,1:20,2:20
+poderes=Scarlett
+# habilidades com visual proprio (hab.png): nome;linha,quadros;ms
+hab=Scarlett;0,8;60
+arma=Compasso do Faroleiro
+arma_texto=Atira rebites de luz e, a cada cinco tiros, risca no chão uma torreta que luta sozinha: Agulheira (tiros rápidos), Morteiro (bombas) e Farol (feixe que gira).
+arma_base=RevolverData
+arma_ppu=50
+# funcionamento proprio (veja packs/README.md)
+tipo=torreta
+balas=RevolverData,RevolverData,RevolverData,RevolverData,RevolverData
+# aparencia: tipo;linha,quadros;milissegundos;volta ao quadro (-1 = toca uma vez)
+# 0 = rebite, 1 = planta enrolada, 2 = agulheira (5 direcoes de 3 quadros), 3 = morteiro, 4 = farol, 5 = agulha, 6 = bomba, 7 = evolucao, 8 = explosao, 9 = feixe, 10 a 12 = torretas nascendo, 13 = raio
+desenho=0;0,4;55;0
+desenho=1;1,8;34;0
+desenho=2;2,15;100;0
+desenho=3;4,8;100;0
+desenho=4;5,8;100;0
+desenho=5;10,4;50;0
+desenho=6;11,4;60;0
+desenho=7;15,8;80;-1
+desenho=8;12,8;48;-1
+desenho=9;13,4;60;0
+desenho=10;6,8;75;-1
+desenho=11;7,8;75;-1
+desenho=12;8,8;75;-1
+desenho=13;14,6;48;-1
+fim=0;16,4;38
+fim=2;9,6;60
+fim=3;9,6;60
+fim=4;9,6;60
+fim=5;17,4;36
+mec=dano=19,intervalo=0.34,pente=10,recarga=1.4,tiros=1,abertura=20,velocidade=16,empurrao=1,perfurar=99
+mec=tamanho=1,atravessa=3,torretas=3,duracao=14,cadencia=0.36,raio=1.6,alcance=3.3,giro=3,bombas=1,explode=0,orbita=0,raios=0
+melhoria=Rebite de Aço;+10% de dano em tudo, torretas também;dano*1.1
+melhoria=Mola Nova;Torretas atiram 8% mais rápido;cadencia*0.92
+melhoria=Canteiro de Obras;+3% de dano. Nos níveis 3 e 5, +1 torreta;dano*1.03,torretas+0.4
+melhoria=Pólvora Fina;Bombas do Morteiro explodem 8% maiores;raio*1.08
+melhoria=Lente Polida;Feixe do Farol 7% mais longo e gira mais rápido;alcance*1.07,giro*1.06
+evolucao=Colosso do Farol;Ravi veste um farol inteiro como armadura. Torretas pesadas: três bombas por vez, feixe maior e explodem ao sair;bombas+2,raio*1.2,alcance*1.25,explode=1;0:20
+evolucao=Asas de Vaga-lume;Ravi ganha asas de vitral. As torretas também voam: giram em volta dele e nunca ficam para trás;orbita=1,torretas+2,cadencia*0.75;1:20
+evolucao=Arquiteto da Tempestade;Ravi comanda os raios. Uma cerca elétrica liga as torretas a ele e queima quem passar no meio;raios=1,torretas+1,dano*1.1;2:20
