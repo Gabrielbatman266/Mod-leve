@@ -48,6 +48,8 @@ Cada arma nova tem funcionamento próprio, cinco upgrades e três evoluções (n
 
 - **Akin, Leque das Galáxias** (a partir da versão 16): rajadas de energia, uma galáxia amarela que atrai os inimigos para um ponto e um cometa rosa que os puxa até ele. Os dois juntos formam uma constelação que floresce no chão. Os acertos acendem uma flor; cheia, ele se transforma e uma nebulosa rosa cobre a tela.
 
+O Akin vai dentro do `libmodleve.so` (veja `build.sh`), então aparece mesmo sem internet. Quando ele estiver na `main`, vale a cópia de lá.
+
 A pasta `packs/` tem personagens com arma, efeitos e upgrades próprios, que o jogo baixa sozinho. Veja `packs/README.md` para criar outros.
 
 ### Atualização automática

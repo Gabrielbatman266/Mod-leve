@@ -50,6 +50,7 @@ public final class Menu extends FrameLayout {
     static native String missing();
     static native void hero(String cfg);
     static native void packs(String dir);
+    static native byte[] bundle();
     static native int build();
 
     static final int HEAL = 1, KILL = 2, LEVEL = 3, FORWARD = 4, POWERUP = 5, ALL = 6, GUN = 7, FUSION = 8, FUSE = 9, PACK = 10;
@@ -453,7 +454,7 @@ public final class Menu extends FrameLayout {
             final boolean wait = m != null || failed;
             post(new Runnable() { @Override public void run() {
                 if (m != null) updateCard(m);
-                if (!wait || !new File(packDir(), "index.txt").exists()) download();
+                if (!wait || !downloaded(packDir())) download();
             } });
         } }).start();
     }
@@ -503,7 +504,48 @@ public final class Menu extends FrameLayout {
     File packDir() { return new File(getContext().getFilesDir(), "modleve-packs"); }
 
     void startPacks() {
-        if (new File(packDir(), "index.txt").exists()) packs(packDir().getPath());
+        final File dir = packDir();
+        new Thread(new Runnable() { @Override public void run() {
+            try { addBundled(dir, null, bundle()); } catch (Exception e) { }                   // sem espaco: ficam os que ja estavam
+            post(new Runnable() { @Override public void run() {
+                if (new File(dir, "index.txt").exists()) packs(dir.getPath());
+            } });
+        } }).start();
+    }
+
+    /** ja veio algum heroi do servidor? */
+    static boolean downloaded(File dir) {
+        File list = new File(dir, "index.txt");
+        if (!list.exists()) return false;
+        try { for (String id : new String(read(list), "UTF-8").split("\n")) if (!id.isEmpty() && !new File(dir, id + "/embutido").exists()) return true; }
+        catch (IOException e) { return false; }
+        return false;
+    }
+
+    /** Herois que vem dentro do programa. Entram no fim da lista so enquanto o servidor nao os tem; index nulo = o que esta no aparelho. */
+    static synchronized void addBundled(File dir, String index, byte[] zip) throws IOException {
+        File list = new File(dir, "index.txt");
+        String old = list.exists() ? new String(read(list), "UTF-8") : "", now = index != null ? index : old;
+        java.util.List<String> have = java.util.Arrays.asList(now.split("\n"));
+        java.util.LinkedHashSet<String> extra = new java.util.LinkedHashSet<>();
+        try (java.util.zip.ZipInputStream z = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(zip))) {
+            for (java.util.zip.ZipEntry e; (e = z.getNextEntry()) != null;) {
+                String[] f = e.getName().split("/");
+                if (f.length != 2 || !f[0].matches("[a-z0-9-]{1,40}") || !f[1].matches("[a-z0-9-]{1,40}\\.(png|txt)")) continue;
+                if (index != null && have.contains(f[0])) continue;                    // o servidor ja tem: vale o dele
+                if (index == null && have.contains(f[0]) && !new File(dir, f[0] + "/embutido").exists()) continue;
+                ByteArrayOutputStream o = new ByteArrayOutputStream();
+                byte[] b = new byte[8192];
+                for (int k; (k = z.read(b)) > 0;) o.write(b, 0, k);
+                File to = new File(dir, f[0] + "/" + f[1]);
+                to.getParentFile().mkdirs();
+                if (!to.exists() || !java.util.Arrays.equals(read(to), o.toByteArray())) save(to, o.toByteArray());
+                if (extra.add(f[0])) save(new File(dir, f[0] + "/embutido"), new byte[0]);
+            }
+        }
+        StringBuilder s = new StringBuilder(now);
+        for (String id : extra) if (!have.contains(id)) s.append(id).append('\n');
+        if (!s.toString().equals(old)) save(list, s.toString().getBytes("UTF-8"));
     }
 
     void download() {
@@ -558,7 +600,8 @@ public final class Menu extends FrameLayout {
             n++;
         }
         if (n == 0) throw new IOException("vazio");
-        save(new File(dir, "index.txt"), ok.toString().getBytes("UTF-8"));
+        for (String id : all.keySet()) new File(dir, id + "/embutido").delete();
+        addBundled(dir, ok.toString(), bundle());
         return n + " heróis prontos" + (bad > 0 ? ", " + bad + " não atualizou agora" : "");
     }
 

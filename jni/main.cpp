@@ -27,6 +27,7 @@
 
 extern "C" const unsigned char menu_dex[];
 extern "C" const unsigned char menu_dex_end[];
+extern "C" const unsigned char packs_zip[], packs_zip_end[];
 
 // ---------------------------------------------------------------- il2cpp API
 typedef void *Obj;
@@ -2974,6 +2975,12 @@ static bool bad(JNIEnv *e, const char *where) {
     return true;
 }
 
+static jbyteArray nBundle(JNIEnv *e, jclass) {       // zip com os herois que vem dentro do programa
+    jsize n = (jsize)(packs_zip_end - packs_zip);
+    jbyteArray r = e->NewByteArray(n);
+    if (r) e->SetByteArrayRegion(r, 0, n, (const jbyte *)packs_zip);
+    return r;
+}
 static jint nBuild(JNIEnv *, jclass) { return MOD_VERSION; }
 
 static bool startMenu(JNIEnv *e) {
@@ -3022,7 +3029,7 @@ static bool startMenu(JNIEnv *e) {
         {"version", "()I", (void *)nVersion}, {"list", "(I)Ljava/lang/String;", (void *)nList},
         {"hero", "(Ljava/lang/String;)V", (void *)nHero},
         {"packs", "(Ljava/lang/String;)V", (void *)nPacks},
-        {"build", "()I", (void *)nBuild},
+        {"build", "()I", (void *)nBuild}, {"bundle", "()[B", (void *)nBundle},
         {"status", "()Ljava/lang/String;", (void *)nStatus}, {"missing", "()Ljava/lang/String;", (void *)nMissing}};
     e->RegisterNatives(menu, nm, sizeof nm / sizeof *nm);
     if (bad(e, "RegisterNatives")) return false;
