@@ -2,7 +2,7 @@
 # nome_v16: so aparece no Mod Leve 16 ou mais novo (os antigos nao conhecem o tipo "florada")
 nome_v16=Akin, Guardião da Florada
 credito=Desenho original do Mod Leve
-quadro=32,32
+quadro=40,40
 ppu=32
 # animacoes: coluna:linha de cada quadro, olhando para a direita
 parado=0:0,0:0,1:0,1:0,2:0,2:0,3:0,3:0
@@ -13,7 +13,7 @@ parado2=0:3,0:3,1:3,1:3,2:3,2:3,3:3,3:3
 andar2=0:4,1:4,2:4,3:4,4:4,5:4
 atirar2=0:5
 # evoluido, ele vira um deus: hero-0.png a hero-2.png, uma folha por evolucao; largura,altura do quadro;ppu
-deus=64,64;22
+deus=64,64;32
 texto=Jovem mago que guarda um jardim plantado entre as estrelas. Fala pouco. As galáxias falam por ele.
 vida=4
 # efeitos do fx.png (coluna:linha)
