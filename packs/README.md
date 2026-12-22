@@ -18,6 +18,7 @@ O nome da pasta aceita letras minúsculas, números e hífen. Cada PNG pode ter 
 - `selo`: selos que ficam parados e atiram. Números: `selos`, `duracao`, `cadencia`, `orbes`, `explosao`, `orbita`, `meteoro`.
 - `bumerangue`: vai e volta. Números: `alcance`, `estilhacos`, `devolve`, `orbita`, `rastro`, `espelho`.
 - `almas`: levanta os mortos. Números: `corpos` (acertos por morto), `exercito` (mortos ao mesmo tempo), `duracao`, `forca`, `cadencia`, `passo`, `atravessa`, `almas` (chance de soltar alma). Com `monstros=1` o morto usa o desenho do inimigo mais próximo, recolorido na hora; com `monstros=0` usa o desenho do pacote. `mutante=1` junta tudo em um gigante e `foice=1` troca a adaga por uma foice que gira.
+- `florada`: quatro tiros em ciclo (duas rajadas, um pólen que junta os inimigos e um chicote que os traz) e uma transformação. Números: `petalas` (por rajada), `raio`, `forca` e `polen` (tamanho, puxão e segundos do pólen), `polens` (extras), `explosao`, `alcance`, `aperto` e `chicotes` (do chicote), `carga` (acertos para transformar), `duracao`, `flores` (inimigos atingidos por vez no jardim) e `redemoinhos`. Quem tem muita vida é puxado mais devagar, e chefes quase não saem do lugar.
 
 Todos aceitam `dano`, `intervalo`, `pente`, `recarga`, `tiros`, `abertura`, `velocidade`, `empurrao`, `perfurar` e `tamanho`.
 
@@ -25,7 +26,7 @@ Aparência: `desenho=tipo;linha,quadros;ms;volta` anima cada golpe, `fantasma` d
 
 `melhoria=Nome;Texto;campo*1.3,campo+1` vai até o nível 5. `evolucao=Nome;Texto;campo=1;coluna:linha` (três por arma) aparece na tela de evolução do jogo com o ícone indicado.
 
-Os heróis são desenhados por `tools/gera_herois.py` (corpo e retrato), as armas e efeitos por `tools/gera_efeitos.py` e as habilidades por `tools/gera_habilidades.py`.
+Os heróis são desenhados por `tools/gera_herois.py` (corpo e retrato), as armas e efeitos por `tools/gera_efeitos.py` e as habilidades por `tools/gera_habilidades.py`. Morvan e Akin têm um script só deles: `tools/gera_necromante.py` e `tools/gera_guardiao.py`.
 
 ## Visual das evoluções
 
@@ -34,6 +35,12 @@ Os heróis são desenhados por `tools/gera_herois.py` (corpo e retrato), as arma
 ## Equilíbrio
 
 Referência do jogo: inimigos têm 24 de vida até os 2 min, 30 até os 6, 60 a 80 até os 10 e 400 a 600 depois. As armas iniciais dão de 10 a 20 por acerto. Uma arma nova deve começar entre a Espingarda e a Espada, ganhar uns 50% com a evolução e chegar a 3 ou 4 vezes o inicial com tudo no nível 5. As melhorias multiplicam entre si, então cada uma deve ser pequena (5% a 10%). `devolve` é o máximo de munição que o bumerangue devolve por pente.
+
+## Transformação
+
+Só no tipo `florada`. `parado2`, `andar2`, `atirar2` e `fx_aura2` trocam o corpo e a aura enquanto ela dura. `medidor=16` diz a linha do `fx.png` com os 6 quadros da carga (de vazia a cheia). `jardim=largura,altura;ppu;colunas,quadros;ms` descreve o `jardim.png`, o desenho que cobre a tela. Em `desenho`, o tipo 7 é a explosão da troca e o 8 as pétalas perto da câmera.
+
+`nome_v16=` no lugar de `nome=` esconde o herói nas versões do mod anteriores à 16. Use quando o pacote precisar de algo que só existe a partir de uma versão.
 
 ## Habilidades
 

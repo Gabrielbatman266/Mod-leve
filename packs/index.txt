@@ -2,3 +2,4 @@ ronin
 andarilho
 ninja-gelo
 necromante
+guardiao

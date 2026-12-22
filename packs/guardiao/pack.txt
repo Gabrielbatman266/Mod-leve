@@ -1,0 +1,67 @@
+# Akin, Guardiao da Florada: pacote do Mod Leve. Linhas que comecam com # sao ignoradas.
+# nome_v16: so aparece no Mod Leve 16 ou mais novo (os antigos nao conhecem o tipo "florada")
+nome_v16=Akin, Guardião da Florada
+credito=Desenho original do Mod Leve
+quadro=32,32
+ppu=32
+# animacoes: coluna:linha de cada quadro, olhando para a direita
+parado=0:0,0:0,1:0,1:0,2:0,2:0,3:0,3:0
+andar=0:1,1:1,2:1,3:1,4:1,5:1
+atirar=0:2
+# transformado
+parado2=0:3,0:3,1:3,1:3,2:3,2:3,3:3,3:3
+andar2=0:4,1:4,2:4,3:4,4:4,5:4
+atirar2=0:5
+texto=Cuidava do último jardim do mundo. Quando a escuridão chegou, o jardim escolheu lutar dentro dele.
+vida=4
+# efeitos do fx.png (coluna:linha)
+fx_quadro=96,96
+fx_ppu=32
+fx_bala=2:0,2:1,0:2,2:3,0:4,2:5,0:6
+fx_tiro=0:9,1:9,2:9,3:9,4:9
+fx_aura=0:10,1:10,2:10,3:10,4:10,5:10,6:10,7:10
+fx_aura2=0:11,1:11,2:11,3:11,4:11,5:11,6:11,7:11
+fx_rastro=0:12,1:12,2:12,3:12,4:12
+fx_impacto=0:8,1:8,2:8,3:8,4:8
+fx_icone=0:13,1:13,2:13
+medidor=16
+# desenho que cobre a tela (jardim.png): largura,altura;ppu;colunas,quadros;ms
+jardim=480,270;16;2,8;110
+poderes=Hina
+# habilidades com visual proprio (hab.png): nome;linha,quadros;ms
+hab=Hina.clone;0,8;90
+hab=Hina.golpe;1,6;50
+hab=Hina.dash;2,6;45
+hab=Hina.pista;3,6;75
+hab=Hina.icone;4,1;100
+hab=Hina.rastro;FFB3D1D0;F0609A00
+arma=Leque da Primavera
+arma_texto=Duas rajadas de pétalas, um pólen amarelo que junta os inimigos e um chicote rosa que os arrasta até você. Acertos enchem a flor no chão: cheia, você se transforma e o jardim cobre a tela.
+arma_base=RevolverData
+arma_ppu=44
+# funcionamento proprio (veja packs/README.md)
+tipo=florada
+balas=RevolverData,RevolverData,RevolverData,RevolverData
+# aparencia: tipo;linha,quadros;milissegundos;volta ao quadro (-1 = toca uma vez)
+# 0 e 1 = rajadas, 2 = polen, 3 = chicote, 4 = petala, 5 = flor, 6 = redemoinho, 7 = transformacao, 8 = petala perto da camera
+desenho=0;0,6;70;-1
+desenho=1;1,6;70;-1
+desenho=2;2,8;70;0
+desenho=3;3,8;58;-1
+desenho=4;4,6;60;0
+desenho=5;5,8;52;-1
+desenho=6;6,8;55;0
+desenho=7;14,8;75;-1
+desenho=8;15,8;120;-1
+fim=2;7,6;45
+fim=4;8,5;38
+mec=dano=12,intervalo=0.36,pente=12,recarga=1.4,tiros=1,abertura=20,velocidade=11,empurrao=1,perfurar=99
+mec=tamanho=1.35,petalas=0,raio=2.4,forca=5,polen=1.3,polens=0,explosao=0,alcance=4.2,aperto=0.9,chicotes=0,carga=320,duracao=9,flores=4,redemoinhos=0
+melhoria=Leque Pesado;+10% de dano;dano*1.1
+melhoria=Pólen Doce;Pólen amarelo 7% maior e puxa 10% mais forte;raio*1.07,forca*1.1
+melhoria=Raiz Comprida;Chicote rosa 7% mais longo, com aperto 12% mais forte;alcance*1.07,aperto*1.12
+melhoria=Flor Solta;As rajadas soltam +1 pétala que persegue inimigos;petalas+1
+melhoria=Seiva Antiga;A transformação enche 7% mais rápido e dura mais;carga*0.93,duracao*1.06
+evolucao=Girassol do Meio-Dia;O pólen vira três sóis enormes que explodem em pétalas;polens+2,raio*1.2,forca*1.3,explosao+5;0:13
+evolucao=Mil Raízes;Quatro chicotes em cruz arrastam todos ao seu redor;chicotes+3,alcance*1.15,aperto*1.3;1:13
+evolucao=Primavera Imortal;Transforma muito mais vezes, por mais tempo, com redemoinhos e mais flores;carga*0.6,duracao*1.35,flores+3,redemoinhos+2;2:13

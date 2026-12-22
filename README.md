@@ -46,6 +46,8 @@ Cada arma nova tem funcionamento próprio, cinco upgrades e três evoluções (n
 - **Rin, Machado Glacial**: machado que vai, volta e devolve um arremesso por pente.
 - **Morvan, Adaga do Coveiro**: necromante. A cada alguns acertos, um inimigo volta dos mortos e luta por ele, usando o desenho do próprio monstro recolorido na hora, no celular.
 
+- **Akin, Leque da Primavera** (a partir da versão 16): rajadas de pétalas, um pólen amarelo que junta os inimigos em um ponto e um chicote rosa que os arrasta até ele. Os acertos acendem uma flor no chão; cheia, ele se transforma e um jardim de sakura cobre a tela.
+
 A pasta `packs/` tem personagens com arma, efeitos e upgrades próprios, que o jogo baixa sozinho. Veja `packs/README.md` para criar outros.
 
 ### Atualização automática
