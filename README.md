@@ -14,6 +14,8 @@ Mod menu para **20 Minutes Till Dawn 6.9** (Android, arm64). Mexe só na partida
 
     python monta_apk.py jogo.apk jogo-mod.apk
 
+Com `--separado` no fim, o mod vira outro app (nome "MOD 20 Min Till Dawn") e fica instalado ao lado do original, com progresso próprio.
+
 Depois assine o `jogo-mod.apk` (uber-apk-signer, por exemplo).
 
 ## Usar

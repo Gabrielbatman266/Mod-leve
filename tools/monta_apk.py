@@ -2,6 +2,7 @@
 """Coloca o Mod Leve no APK do jogo (so arm64). So usa a biblioteca padrao (Python 3.6+).
 
   python monta_apk.py jogo.apk jogo-mod.apk      -> APK pronto para ASSINAR
+  python monta_apk.py jogo.apk mod.apk --separado -> idem, como outro app (fica ao lado do original)
   python monta_apk.py libil2cpp.so saida.so      -> so a biblioteca do jogo, ja ligada ao mod
 
 A mudanca no libil2cpp.so e de poucos bytes: uma entrada informativa da tabela dinamica
@@ -67,10 +68,30 @@ def liga(dados):
     return bytes(b)
 
 
+# O nome novo tem o mesmo tamanho do antigo, entao da para trocar sem refazer as tabelas do Android.
+PACOTE = 'com.Flanne.MinutesTillDawn.roguelike.shooting.gp', 'com.Flanne.MinutesTillDawn.roguelike.shooting.ml'
+TITULO = b'\x14\x1420 Minutes Till Dawn\0', b'\x14\x14MOD 20 Min Till Dawn\0'
+
+
+def separa(nome, d):
+    a, b = (x.encode('utf-16le') for x in PACOTE)
+    if nome == 'AndroidManifest.xml':
+        if a not in d:
+            raise SystemExit('Pacote do jogo diferente do esperado.')
+        return d.replace(a, b)
+    if nome == 'resources.arsc':
+        if d.count(a) != 1 or d.count(TITULO[0]) != 1:
+            raise SystemExit('Recursos do jogo diferentes do esperado.')
+        return d.replace(a, b).replace(*TITULO)
+    return d
+
+
 def main():
-    if len(sys.argv) != 3:
+    separado = '--separado' in sys.argv
+    args = [x for x in sys.argv[1:] if x != '--separado']
+    if len(args) != 2:
         raise SystemExit(__doc__)
-    ent, sai = sys.argv[1:]
+    ent, sai = args
     if os.path.abspath(ent) == os.path.abspath(sai):
         raise SystemExit('Use um nome de saida diferente do original.')
     if not zipfile.is_zipfile(ent):
@@ -91,6 +112,8 @@ def main():
             if i.filename == MOD or (nome.startswith('META-INF/') and nome.endswith(('.RSA', '.DSA', '.EC', '.SF', 'MANIFEST.MF'))):
                 continue                         # a assinatura antiga nao vale mais
             d = z.read(i)
+            if separado:
+                d = separa(i.filename, d)
             o.writestr(i, liga(d) if i.filename == ALVO else d, i.compress_type)
         with open(mod, 'rb') as f:
             o.writestr(MOD, f.read(), zipfile.ZIP_DEFLATED)
