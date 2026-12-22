@@ -652,8 +652,11 @@ struct Pack {
     float gPpu = 16;
     std::map<int, uintptr_t> fxFrames;
     struct Sheet { bool loaded; uintptr_t tex; int w, h; } sheet[6] = {};         // visual: 0 = normal, 1 a 3 = evolucoes, 4 = habilidades, 5 = jardim
-    std::map<int, uintptr_t> frames;               // quadro -> Sprite
-    uintptr_t tex = 0, gunSprite[4] = {};
+    std::map<int, uintptr_t> frames;               // visual * 65536 + quadro -> Sprite
+    bool drawn[4] = {};                            // folhas do heroi ja recortadas
+    int godW = 0, godH = 0;                        // evoluido, o corpo vem de hero-0.png a hero-2.png, com quadros deste tamanho
+    float godPpu = 32;
+    uintptr_t gunSprite[4] = {};
 };
 static std::vector<Pack> gPacks, gPacksNew;        // gPacksNew: lido pelo menu, protegido por gMx
 static std::atomic<bool> gPacksReady{false};
@@ -710,6 +713,11 @@ static bool parsePack(const std::string &dir, const std::string &id, Pack &p) {
         else if (k == "andar2") p.walk2 = frames(v);
         else if (k == "atirar2") p.shoot2 = frames(v);
         else if (k == "fx_aura2") p.aura2 = frames(v);
+        else if (k == "deus") {                    // largura,altura;ppu
+            float ppu;
+            if (sscanf(v.c_str(), "%d,%d;%f", &p.godW, &p.godH, &ppu) != 3 || p.godW < 1 || p.godH < 1 || p.godW > 512 || p.godH > 512) { p.godW = p.godH = 0; continue; }
+            p.godPpu = clampf(ppu, 4, 400);
+        }
         else if (k == "medidor") { int row; if (sscanf(v.c_str(), "%d", &row) == 1 && row >= 0 && row < 60) for (int i = 0; i < 6; i++) p.gauge[i] = {{i, row}}; }
         else if (k == "jardim") {                                          // largura,altura;ppu;colunas,quadros;ms
             int cols, cnt; float ppu;
@@ -805,7 +813,7 @@ static void loadPacks(const std::string &dir) {          // chamado pelo menu
         Pack p;
         if (ok && v.size() < 50 && parsePack(dir, id, p)) {
             struct stat st;
-            for (const char *f : {"pack.txt", "hero.png", "portrait.png", "gun.png", "gun-0.png", "gun-1.png", "gun-2.png", "hab.png", "jardim.png"})
+            for (const char *f : {"pack.txt", "hero.png", "hero-0.png", "hero-1.png", "hero-2.png", "portrait.png", "gun.png", "gun-0.png", "gun-1.png", "gun-2.png", "hab.png", "jardim.png"})
                 if (!stat((dir + "/" + id + "/" + f).c_str(), &st)) p.stamp = p.stamp * 1000003 + (uint64_t)st.st_mtim.tv_sec * 1000 + st.st_mtim.tv_nsec / 1000000 + st.st_size;
             v.push_back(p);
         }
@@ -851,31 +859,47 @@ static Obj makeSprite(Obj tex, float x, float y, float w, float h, float ppu, fl
     if (s) callI(mUObject_set_hideFlags1, s, 61);
     return s;
 }
-static Obj frameOf(Pack &p, std::pair<int, int> f) {
-    int id = f.second * 256 + f.first;
-    auto it = p.frames.find(id);
-    if (it != p.frames.end()) return it->second ? il2cpp_gchandle_get_target(it->second) : nullptr;
-    if (p.frames.empty()) {                              // primeira vez: recorta tudo de uma vez
-        int w = 0, h = 0;
-        Obj t = loadTexture(p.dir + "/hero.png", w, h);
-        if (t) p.tex = il2cpp_gchandle_new(t, false);
+static Obj frameOf(Pack &p, std::pair<int, int> f, int skin = 0) {      // skin: 0 = normal, 1 a 3 = forma da evolucao
+    if (skin < 0 || skin > 3 || !p.godW) skin = 0;
+    if (!p.drawn[skin]) {                                // primeira vez: recorta tudo de uma vez
+        p.drawn[skin] = true;
+        int w = 0, h = 0, fw = skin ? p.godW : p.fw, fh = skin ? p.godH : p.fh;
+        Obj t = loadTexture(p.dir + (skin ? "/hero-" + std::to_string(skin - 1) + ".png" : "/hero.png"), w, h);
+        if (t) il2cpp_gchandle_new(t, false);
         for (auto *l : {&p.idle, &p.walk, &p.shoot, &p.idle2, &p.walk2, &p.shoot2}) for (auto &q : *l) {
-            uintptr_t &slot = p.frames[q.second * 256 + q.first];
-            if (slot || !t || (q.first + 1) * p.fw > w || (q.second + 1) * p.fh > h) continue;
-            if (Obj s = makeSprite(t, q.first * p.fw, h - (q.second + 1) * p.fh, p.fw, p.fh, p.ppu)) slot = il2cpp_gchandle_new(s, false);
+            uintptr_t &slot = p.frames[skin * 65536 + q.second * 256 + q.first];
+            if (slot || !t || (q.first + 1) * fw > w || (q.second + 1) * fh > h) continue;
+            if (Obj s = makeSprite(t, q.first * fw, h - (q.second + 1) * fh, fw, fh, skin ? p.godPpu : p.ppu)) slot = il2cpp_gchandle_new(s, false);
         }
-        return frameOf(p, f);
     }
-    return nullptr;
+    auto it = p.frames.find(skin * 65536 + f.second * 256 + f.first);
+    if (it != p.frames.end() && it->second) return il2cpp_gchandle_get_target(it->second);
+    return skin ? frameOf(p, f) : nullptr;               // sem a folha da evolucao, fica o corpo normal
 }
 
+static int skinOf(const Pack &p);
 static void enable(Obj behaviour, bool on) { uint8_t v = on; void *a[] = {&v}; if (behaviour) call(mBehaviour_set_enabled1, behaviour, a); }
 
 // florada: os acertos enchem uma flor no chao; cheia, o heroi se transforma e o jardim cobre a tela
 static struct { float charge = 0, left = 0, tick = 0, rain = 0, fade = 0; bool on = false; std::string id; } gFlora;       // id: pacote da arma
 
+// na forma de deus o corpo fica na frente dos efeitos e do jardim (8); fora dela, volta para a ordem do jogo
+static void liftHero(Obj spr, bool up) {
+    static Method *getOrder = findMethod(kRenderer, "get_sortingOrder", 0, "");     // opcional: sem ele, a ordem nao muda
+    static uintptr_t lifted = 0;
+    static int base = 0;
+    if (!getOrder || !spr) return;
+    if (lifted && il2cpp_gchandle_get_target(lifted) != spr) { il2cpp_gchandle_free(lifted); lifted = 0; }       // outra partida
+    if (up == (lifted != 0)) return;
+    if (up) { base = callV<int32_t>(getOrder, spr, 0); lifted = il2cpp_gchandle_new_weakref(spr, false); }
+    else { il2cpp_gchandle_free(lifted); lifted = 0; }
+    callI(mRenderer_set_sortingOrder1, spr, up ? 8 : base);
+}
+
 // anima o heroi do pacote no lugar da animacao do jogo
 static void animatePack(Obj player, Obj health) {
+    Pack *god = gLook.empty() || gLook[0] != '@' ? nullptr : packById(gLook.substr(1));
+    liftHero(get<Obj>(player, fPlayerController_playerSprite), god && god->godW && skinOf(*god) > 0);
     if (gLook.empty() || gLook[0] != '@') return;
     Pack *p = packById(gLook.substr(1));
     Obj an = get<Obj>(player, fPlayerController_playerAnimator), spr = get<Obj>(player, fPlayerController_playerSprite);
@@ -885,7 +909,7 @@ static void animatePack(Obj player, Obj health) {
     int64_t t = nowMs();
     bool two = gFlora.on && gFlora.id == p->id && !p->idle2.empty(), run = fabsf(m.x) + fabsf(m.y) > .01f, fire = t - gShotAt < 180;
     auto &l = run ? (two ? p->walk2 : p->walk) : fire ? (two ? p->shoot2 : p->shoot) : two ? p->idle2 : p->idle;      // correndo, as pernas nao param para atirar
-    Obj f = frameOf(*p, l[(t / 120) % l.size()]);
+    Obj f = frameOf(*p, l[(t / 120) % l.size()], skinOf(*p));
     if (!f) return;                                      // imagem com problema: fica a aparencia normal
     enable(an, false);
     callO(mSpriteRenderer_set_sprite1, spr, f);
@@ -909,7 +933,9 @@ static void dressGun(Pack &p, Obj model, int skin) {
     for (Obj an : parts(model, kAnimator)) {
         enable(an, false);
         auto r = parts(call(mComponent_get_gameObject0, an), kSpriteRenderer);
-        if (!r.empty()) callO(mSpriteRenderer_set_sprite1, r[0], s);
+        if (r.empty()) continue;
+        callO(mSpriteRenderer_set_sprite1, r[0], s);
+        if (p.godW && skin > 0) callI(mRenderer_set_sortingOrder1, r[0], 9);       // na mao do deus, que fica na ordem 8
     }
 }
 
@@ -1051,7 +1077,11 @@ static void runFx(Obj player, Obj gun, Obj health, bool paused) {
     static std::string last;
     Pack *hero = !gLook.empty() && gLook[0] == '@' ? packById(gLook.substr(1)) : nullptr;
     Pack *weapon = !gGunKey.empty() && gGunKey[0] == '#' ? packById(packIdOf(gGunKey)) : nullptr;
-    if (last != gLook + gGunKey) { stopFx(); last = gLook + gGunKey; }         // evoluiu ou trocou: a aura muda junto
+    static bool ascend = false;
+    if (last != gLook + gGunKey) {                 // evoluiu ou trocou: a aura muda junto
+        stopFx(); last = gLook + gGunKey;
+        ascend = hero && hero->godW && skinOf(*hero) > 0;
+    }
     if ((!hero && !weapon) || !gFxMold) { gShotNow = false; return; }
     if (paused) return;
     if (callV<int32_t>(mHealth_get_HP0, health, 1) <= 0) { stopFx(); return; }
@@ -1074,6 +1104,10 @@ static void runFx(Obj player, Obj gun, Obj health, bool paused) {
         const Frames *mine = gFlora.on && gFlora.id == hero->id && !hero->aura2.empty() ? &hero->aura2 : &hero->fx[FX_AURA];
         for (auto &l : gLive) if (l.busy && l.loop && !l.tag) { if (l.f != mine) { drop(l); continue; } aura = true; place(il2cpp_gchandle_get_target(l.tr), at, up); }
         runDash(player, *hero, at);
+        if (ascend) {                              // vira deus: a explosao da transformacao esconde a troca do corpo
+            ascend = false;
+            if (!hero->draw[7].f.empty()) play(*hero, hero->draw[7].f, at, up, hero->draw[7].ms, false, 3, 10);
+        }
         if (!aura) play(*hero, *mine, at, up, 120, true, 1, 0);
     }
     if (weapon && gFlora.id == weapon->id) runGarden(*weapon, at);

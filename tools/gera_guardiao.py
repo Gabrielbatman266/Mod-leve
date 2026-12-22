@@ -4,6 +4,7 @@ Uso: python3 tools/gera_guardiao.py"""
 import sys, pathlib
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 from gera_efeitos import *
+from PIL import ImageChops
 import gera_herois as H
 
 D = P / 'guardiao'; D.mkdir(exist_ok=True)
@@ -61,14 +62,16 @@ TRONCO = ["..aqpPddPpj..",
 TROCA = str.maketrans('qpPjy', 'pPHpY')                 # transformado: o bordado e a borda do manto acendem
 
 
-def akin(q, b, f, passo, inc, tiro, flora=False):
+def akin(q, b, f, passo, inc, tiro, flora=False, deus=None):
     a = H.CORRE[passo] if passo is not None else ((1, 1, 0), (-1, -2, 0)); m = (lambda l: [s.translate(TROCA) for s in l]) if flora else (lambda l: l)
-    if flora:                                                                  # galho-aureola florido atras da cabeca
+    if flora and deus is None:                                                 # galho-aureola florido atras da cabeca
         for k in range(17): z = .15 + k * 2.85 / 16; x, y = 15 + inc + 9.6 * math.cos(z), 9 + b - 8.6 * math.sin(z); q.px(x, y, 'y' if k % 4 else 'P'); k % 4 == 0 and (q.px(x, y - 1, 'p'), q.px(x - 1, y, 'p'), q.px(x + 1, y, 'p'))
         q.faixa(10 + inc, 15 + b, 11, f * 1.05 + 2, 'PpY', .1, 2.4, 3)
     q.faixa(11 + inc, 18 + b, 10, f * 1.05 + .6, 'jAA' if not flora else 'PpA', .55, 1.8, 4); q.faixa(11 + inc, 21 + b, 9, f * 1.05, 'Aap' if not flora else 'pqP', .6, 1.8, 3)      # capa preta aberta ao vento
     for k in range(2): q.faixa(10 + inc, 9 + b + k * 3, (9, 7)[k], f * 1.05 + k * .8, 'Hh', .3 + .12 * k, 1.5, 2 - k)         # trancas longas ao vento
-    H.perna(q, 13, 27 + b, 3 - b, *a[1], 'ab', 'a'); H.perna(q, 16, 27 + b, 3 - b, *a[0], 'bB', 'j')
+    if deus == 2:                                                              # flutua: o manto termina em ponta de luz
+        for y in range(7): [q.px(x + 1.5 * math.sin(f + y * .5) * y / 6, 27 + b + y, 'a' if x < 14 else 'A' if x < 17 else 'p') for x in range(11 + y // 2, 19 - y // 2)]
+    else: H.perna(q, 13, 27 + b, 3 - b, *a[1], 'ab', 'a'); H.perna(q, 16, 27 + b, 3 - b, *a[0], 'bB', 'j')
     for y in range(4):                                                         # tunica: um lado comprido, o outro curto
         for x in range(10 - y // 2, 20 + (y < 2)): q.px(x + (a[0][0] + a[1][0]) * y * .1, 24 + b + y, 'a' if x < 13 else 'A' if x < 17 - y else 'b')
         q.px(17 - y, 24 + b + y, m(['p'])[0])
@@ -76,6 +79,105 @@ def akin(q, b, f, passo, inc, tiro, flora=False):
     if flora: q.px(14 + inc, 11 + b, 'r'); q.px(13 + inc, 11 + b, 'r'); [q.px(4 + (k * 9 + f * 3) % 26, 30 - (k * 7 + f * 5) % 27, 'pPY'[k % 3]) for k in range(4)]
     y = 20 + b - tiro; n = 22 + 2 * tiro
     for x in range(17, n): c = 'D' if x >= n - 2 else 'j' if x < n - 3 else m(['p'])[0]; q.px(x, y, c); q.px(x, y + 1, 'd' if c == 'D' else 'A' if c == 'j' else c)       # manga preta com punho bordado
+
+
+# ------------------------------------------------------------------ formas de deus: uma por evolucao, em quadro de 64x64
+TONS = [dict(a='A85E12', A='F4DDB0', j='FFFFFF', b='8A4A10', B='E8A62A', p='FF7A1A', P='FFD23D', q='C2410C', y='FFB01F', Y='FFF3B0', h='E8C98A', r='FFB01F'),
+        dict(a='0D0A2C', A='1F1A5C', j='4A44B8', b='15123E', B='3A35A0', p='FF2FA8', P='FFB0F0', q='7A1FC0', y='B8C4FF', Y='FFFFFF', h='B49CF0', r='FF4FD0'),
+        dict(a='A98BD6', A='EADCFF', j='FFFFFF', b='A98BD6', B='EADCFF', p='FF5FB4', P='FFC4E6', q='C23AA0', y='F2B030', Y='FFF0A8', h='F2B4E0', r='FF3B7A')]
+LUZ = [('C2410C', 'FF8A1F', 'FFD23D', 'FFFDE0'), ('5A1FC0', 'E0219A', 'FF8AE0', 'FFFFFF'), ('A03AC0', 'FF6CB4', 'FFD0EC', 'FFFFFF')]
+
+
+class Q64:
+    """papel de 64x64 com o corpo no meio; as letras usam as cores da forma divina"""
+    def __init__(s, v): s.i = Image.new('RGBA', (64, 64)); s.p = s.i.load(); s.t = {**H.COR, **TONS[v]}
+    mapa, faixa = H.Q.mapa, H.Q.faixa
+    def px(s, x, y, c):
+        if c not in '. ': s.cor(x, y, s.t[c])
+    def cor(s, x, y, h):
+        x, y = round(x) + 16, round(y) + 16
+        if 0 <= x < 64 and 0 <= y < 64: s.p[x, y] = tuple(rgb(h))
+    def linha(s, pts, w0, w1, cores):
+        """traco que afina: borda escura por fora, claro no miolo"""
+        for e, c in zip((1, .66, .3), cores):
+            for i, (x, y) in enumerate(pts):
+                u = i / max(1, len(pts) - 1); w = (w0 + (w1 - w0) * u) * e
+                for dy in range(-4, 5):
+                    for dx in range(-4, 5):
+                        if dx * dx + dy * dy <= w * w + .2: s.cor(x + dx, y + dy, c)
+
+
+def borda(i, h, cantos=False):
+    a = i.getchannel('A').point(lambda v: 255 if v else 0); m = a.copy()
+    for d in ((1, 0), (-1, 0), (0, 1), (0, -1)) + ((1, 1), (-1, 1), (1, -1), (-1, -1)) * cantos: m = ImageChops.lighter(m, ImageChops.offset(a, *d))
+    i.paste(tuple(int(k) for k in rgb(h)), mask=ImageChops.subtract(m, a))
+
+
+def fundo_divino(q, v, t, flora, cx, cy):
+    """o que fica atras do corpo: sol de raios, asas de cometa ou asas de petala com galaxia"""
+    c = LUZ[v]; g = 1.0 if flora else .8
+    if v == 0:
+        R = 14 * g + 1
+        for i in range(16):                                                    # raios de duas alturas, girando
+            z = (i + t * 2) * TAU / 16; L = (15 if i % 2 == 0 else 8) * g; b_ = R + 1
+            for k in range(int(L) + 1): w = 1.7 * (1 - k / L); d = b_ + k; [q.cor(cx + d * math.cos(z) - u * math.sin(z), cy + d * math.sin(z) + u * math.cos(z), c[1] if abs(u) > w * .5 or k > L * .7 else c[2]) for u in np.arange(-w, w + .1, .5)]
+        for z in np.arange(0, TAU, .02): [q.cor(cx + d * math.cos(z), cy + d * math.sin(z), k) for d, k in ((R + 1, c[1]), (R, c[2]), (R - 1, c[2]), (R - 2, c[1]))]
+        for z in np.arange(0, TAU, .03): q.cor(cx + (R - 4.5) * math.cos(z), cy + (R - 4.5) * math.sin(z), c[0]) if int(z * 12 + t * 12) % 3 else None
+        for i in range(3): z = -math.pi / 2 + (i - 1) * 1.15; x, y = cx + R * math.cos(z), cy + R * math.sin(z); [q.cor(x + dx, y + dy, c[3] if abs(dx) + abs(dy) < 2 else c[2]) for dx in range(-3, 4) for dy in range(-3, 4) if abs(dx) * abs(dy) < 2 and abs(dx) + abs(dy) < 4]       # os tres sois
+    elif v == 1:
+        bate = 2.2 * math.sin(t * TAU)
+        for s_ in (-1, 1):
+            for i in range(4 if flora else 3):                                 # caudas de cometa em leque
+                L = (23, 25, 21, 15)[i] * (g + .1); a = -1.12 + i * .5 + bate * .035 * (i + 1); ox, oy = cx + s_ * 3, cy + 9; ex, ey = ox + s_ * L * math.cos(a), oy + L * math.sin(a); p = bez((ox, oy), (ox + s_ * L * .75 * math.cos(a + .7), oy + L * .75 * math.sin(a + .7)), (ex, ey), 26)
+                q.linha(p, .6, 2.3 - i * .25, (c[0], c[1], c[2])); [q.cor(ex + dx, ey + dy, c[3]) for dx, dy in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1))]; [q.cor(ex + s_ * k * math.cos(a), ey + k * math.sin(a), c[3]) for k in (2, 3)]
+        for i in range(24): z = i * TAU / 24 + t * TAU / 8; i % 3 and q.cor(cx + 11 * math.cos(z), cy + 11 * math.sin(z), c[2])
+    else:
+        bate = math.sin(t * TAU) * .09
+        for s_ in (-1, 1):                                                     # tres pares de asas feitas de petalas de luz
+            for i in range(3):
+                a = (-.95, -.25, .5)[i] + bate * (i - 1.4); L = (25, 24, 17)[i] * g; w = (6, 5.4, 4.4)[i] * g; ox, oy = cx + s_ * 2, cy + 9
+                for y in range(-32, 33):
+                    for x in range(-32, 33):
+                        u, n = x * s_ * math.cos(a) + y * math.sin(a), -x * s_ * math.sin(a) + y * math.cos(a); k = u / L
+                        if not 0 < k < 1: continue
+                        l = w * math.sin(min(1, k * 1.08) ** .75 * math.pi) ** .7 if k * 1.08 < 1 else 0
+                        if k > .84 and abs(n) < (k - .84) * L * .8: continue                 # entalhe da sakura
+                        if abs(n) <= l: q.cor(ox + x, oy + y, c[0] if abs(n) > l - 1 else c[3] if abs(n) < .6 and k < .7 else c[2] if (abs(n) < l * .55) else c[1])
+        for i in range(44):                                                    # anel de galaxia inclinado
+            z = i * TAU / 44 + t * TAU / 11; rr = 15 * g + 1; x, y = rr * math.cos(z), rr * .42 * math.sin(z); q.cor(cx + x, cy - 6 + y - x * .12, ('FFB01F', 'FFF0A8', 'FFFFFF', 'FFB01F')[i % 4])
+
+
+def deus(q, v, b, f, passo, inc, tiro, flora, t):
+    c = LUZ[v]; b -= round(1 + math.sin(t * TAU)) if v == 2 else 0
+    fundo_divino(q, v, t, flora, 14 + inc, 9 + b)
+    corpo = Q64(v)
+    for k in range(3): corpo.faixa(11 + inc, 15 + b + k * 4, (15, 17, 14)[k] if flora else (12, 14, 11)[k], f * 1.05 + k * .7, ('AAap', 'jAAp', 'PpqY')[k], .45 + .14 * k, 2.2, 4)       # capa longa
+    akin(corpo, b, f, passo, inc, tiro, flora, v)
+    X_, Y_ = 9 + inc // 2, 16 + b                                              # ombreiras, peitoral e tatuagens que brilham
+    corpo.mapa(X_ - 3, Y_ - 1, ['..yYY..', '.yYYYy.', 'yYPPYyy', '.yyyyy.']) if v != 1 else corpo.mapa(X_ - 4, Y_ - 4, ['y.......', 'Yy..y...', '.Yy.Yy..', '.yYYYYy.', '.yYPPYYy', '..yyyyy.'])
+    corpo.mapa(X_ + 8, Y_ - 1, ['.YY.', 'YYYy', '.yyy']) if v != 1 else corpo.mapa(X_ + 8, Y_ - 3, ['...y', '..Yy', '.YYy', 'YYyy', '.yy.'])
+    corpo.mapa(X_ + 4, Y_ + 1, ['yYYy', '.YPY', '..y.']); corpo.mapa(X_ + 2, Y_ + 6, ['yYYPYYy', '..yPy..', '...P...', '...p...'])
+    cx, cy = 8 + inc, 4 + b
+    for x, y in ((5, 9), (6, 10), (10, 10), (11, 9)): corpo.cor(cx + x, cy + y, c[2])       # marcas de luz no rosto
+    corpo.cor(cx + 6, cy + 8, c[3]); corpo.cor(cx + 7, cy + 8, c[2]); corpo.cor(cx + 10, cy + 8, c[3]); corpo.cor(cx + 11, cy + 8, c[2])                            # olhos acesos
+    if v == 0: corpo.mapa(cx, cy - 4, ['......Y......', '..y..YYY..y..', '..Yy.YPY.yY..', '..YYyYYYyYY..', '..yYYYPYYYy..'])
+    elif v == 1: corpo.mapa(cx - 1, cy - 5, ['Y...........Y..', 'Yy.....Y...yY..', '.Yy...YPY..Yy..', '.yYy..YPY.yYy..', '..yYYyyPyyYY...', '....yyYYYyy....'])
+    else:
+        corpo.mapa(cx, cy - 1, ['..yYyYPYyYy..'])
+        for i in range(5): z = math.pi + (i + .5) * math.pi / 5; x, y = cx + 6.5 + 8 * math.cos(z), cy + 1 + 6.5 * math.sin(z); [corpo.cor(x + dx, y + dy, 'FFFFFF' if not dx and not dy else 'FFD23D') for dx, dy in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1))]                        # coroa de estrelas flutuando
+    borda(corpo.i, ('5A1E06', '0A0524', '4A1A6E')[v])                           # contorno escuro separa o corpo do brilho
+    if flora: borda(corpo.i, c[3], True)                                        # transformado, um segundo contorno de luz
+    q.i.alpha_composite(corpo.i)
+    for i in range(10 if flora else 6): u = (i * .618 + t) % 1; q.cor(14 + 22 * math.sin(i * 2.4 + u), 34 - 44 * u, c[2 + i % 2])                                # centelhas subindo
+
+
+def folha_deus(v):
+    s = Image.new('RGBA', (384, 384))
+    for l in (0, 1):
+        for k in range(4): q = Q64(v); deus(q, v, (0, 0, 1, 1)[k], k * TAU / 4, None, 0, 0, l, k / 4); s.paste(q.i, (k * 64, l * 192))
+        for k in range(6): q = Q64(v); deus(q, v, (0, -1, -1, 0, -1, -1)[k], k * TAU / 6, k, 2, 0, l, k / 6); s.paste(q.i, (k * 64, l * 192 + 64))
+        q = Q64(v); deus(q, v, 1, 2, None, -1, 1, l, 0); s.paste(q.i, (0, l * 192 + 128))
+    s.save(D / f'hero-{v}.png')
 
 
 def folha_heroi():
@@ -433,7 +535,7 @@ def folha_dash():
 
 
 if __name__ == '__main__':
-    folha_heroi(); retrato(); jardim(); folha_dash()
+    folha_heroi(); [folha_deus(v) for v in range(3)]; retrato(); jardim(); folha_dash()
     for v in range(-1, 3):
         g = Image.fromarray(leque(v)); g.crop(g.getbbox()).save(D / ('gun.png' if v < 0 else f'gun-{v}.png')); linhas = folha(v); s = np.zeros((N * len(linhas), N * 8, 4), np.uint8)
         for y, l in enumerate(linhas):

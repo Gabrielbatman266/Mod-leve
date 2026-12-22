@@ -40,6 +40,8 @@ Referência do jogo: inimigos têm 24 de vida até os 2 min, 30 até os 6, 60 a 
 
 Só no tipo `florada`. `parado2`, `andar2`, `atirar2` e `fx_aura2` trocam o corpo e a aura enquanto ela dura. `medidor=16` diz a linha do `fx.png` com os 6 quadros da carga (de vazia a cheia). `jardim=largura,altura;ppu;colunas,quadros;ms` descreve o `jardim.png`, o desenho que cobre a tela. Em `desenho`, o tipo 7 é a explosão da troca e o 8 as pétalas perto da câmera.
 
+`deus=largura,altura;ppu` troca o corpo do herói quando a arma dele evolui: `hero-0.png`, `hero-1.png` e `hero-2.png`, uma folha por evolução, com os mesmos quadros (`parado`, `andar`...) do `hero.png` em outro tamanho. O meio do quadro fica no mesmo lugar do corpo normal.
+
 `nome_v16=` no lugar de `nome=` esconde o herói nas versões do mod anteriores à 16. Use quando o pacote precisar de algo que só existe a partir de uma versão.
 
 ## Habilidades
