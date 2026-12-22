@@ -1,0 +1,35 @@
+# Mod Leve
+
+Mod menu para **20 Minutes Till Dawn 6.9** (Android, arm64). Mexe só na partida: não altera moedas, compras nem desbloqueios.
+
+## Instalar pelo celular (MT Manager)
+
+1. Guarde uma cópia do APK original.
+2. No MT Manager, abra o APK e entre em `lib/arm64-v8a/`.
+3. Substitua o `libil2cpp.so` pelo do pacote e adicione o `libmodleve.so` na mesma pasta.
+4. Confirme a atualização do APK com a opção de assinar ligada.
+5. Desinstale o jogo atual e instale o novo. **Desinstalar apaga o progresso salvo no aparelho.**
+
+## Instalar pelo PC (Python 3.6 ou mais novo)
+
+    python monta_apk.py jogo.apk jogo-mod.apk
+
+Depois assine o `jogo-mod.apk` (uber-apk-signer, por exemplo).
+
+## Usar
+
+Abra o jogo, espere alguns segundos e toque no botão **MOD** (dá para arrastar). Os controles valem durante a partida.
+Tocar no número de um controle volta ele ao normal.
+
+## Se der problema
+
+- O jogo fecha ao abrir: teste o APK original reassinado, sem o mod. Se também fechar, é a proteção do APK.
+- O botão não aparece: `adb logcat -s ModLeve`.
+- O menu diz "Não encontrei": a versão do jogo é diferente da 6.9.
+
+## Código
+
+- `jni/main.cpp`: acha as classes do jogo pelo nome e chama as funções dele uma vez por quadro.
+- `java/com/modleve/Menu.java`: o menu, embutido no `.so`.
+- `tools/monta_apk.py`: liga o mod ao `libil2cpp.so` e monta o APK.
+- `tools/verifica_dump.py`: confere os nomes usados com um dump do Cpp2IL.
