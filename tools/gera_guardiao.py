@@ -7,10 +7,10 @@ from gera_efeitos import *
 import gera_herois as H
 
 D = P / 'guardiao'; D.mkdir(exist_ok=True)
-FLOR = ['8A1C55', 'F0609A', 'FFB3D1', 'FFFFFF']
-POLEN = ['7A3E06', 'F2A516', 'FFE066', 'FFFDE0']
+FLOR = ['6A1E9A', 'F2509F', 'FFA6DA', 'FFFFFF']             # rosa de nebulosa: borda violeta, miolo branco
+POLEN = ['9A3F0C', 'FFB01F', 'FFE870', 'FFFFFF']
 SOL = ['7A2A06', 'FF8A1F', 'FFD23D', 'FFFBE0']             # evolucao 0
-CIPO = ['5A0A3A', 'E0217A', 'FF8AC0', 'FFE8F4']            # evolucao 1
+CIPO = ['3B1AA0', 'E0219A', 'FF7AD0', 'FFF0FF']            # evolucao 1
 IMORTAL = ['8A5A1E', 'F2B8C8', 'FFE9C2', 'FFFFFF']         # evolucao 2: rosa-claro e ouro
 FOLHA = ['0E3B2E', '1F7A54', '6FCF8E', 'E6FFE0']
 GALHO = ['3A1F1A', '6B3B2A', '9C6242']
@@ -151,6 +151,19 @@ def leque(v=-1):
 
 
 # ------------------------------------------------------------------ golpes
+def astro(q, x, y, r, c, a=0.0):
+    """estrela de quatro pontas, fina"""
+    if r < .5: return
+    for k in range(4): z = a + k * TAU / 4; L = r * (1 if k % 2 == 0 else .7); poli(q, [(x + r * .2 * math.cos(z - 1.57), y + r * .2 * math.sin(z - 1.57)), (x + L * math.cos(z), y + L * math.sin(z)), (x + r * .2 * math.cos(z + 1.57), y + r * .2 * math.sin(z + 1.57))], c[1 + (r < 4)])
+    ponto(q, x, y, max(.5, r * .24), c[3])
+
+
+def flor_de_luz(q, R, a, c, cheio=1.0, oco=0.0):
+    """energia em forma de sakura: brilho que vai do branco no miolo a borda violeta, sem contorno"""
+    z = mod((TH - a) * 5) / 5; borda = R * (.62 + .38 * np.cos(z * 2.5) ** .8) * np.where(np.abs(z) < .09, .9, 1)
+    v = np.clip(1.12 - RR / np.maximum(borda, .1), 0, 1); v = np.where((RR < R * oco) | (BAY > cheio), 0, v); return tinta(q, v, c, 0, .16)
+
+
 def rajada(c, v):
     """leque abanado: meia-lua larga de vento que enche, abre e se desfaz em petalas"""
     out = []; rnd = np.random.default_rng(21); ps = [(rnd.uniform(-1.15, 1.15), rnd.uniform(.55, 1.05), rnd.uniform(0, TAU)) for _ in range(11)]
@@ -158,54 +171,73 @@ def rajada(c, v):
         q = novo(); t = k / 5; r = 26 + 17 * min(1, t * 1.6); g = (9, 17, 19, 13, 8, 4)[k]; ab = (.6, 1.1, 1.3, 1.35, 1.35, 1.3)[k]
         for s in (1, -1): corte(q, r, s * -ab * .15, s * ab, g, c, s, max(0, t - .35) * 1.2) if k > 2 else corte(q, r, -ab, ab, g, c, 1, 0)
         for i in range(4): y = (-22, -8, 9, 24)[i]; risco(q, -34 + 24 * t + i % 2 * 7, y * (.7 + .3 * t), 4 + 26 * t, y, 1.4 * (1.1 - t), c)
-        for a, d, z in ps: R = (12 + 33 * t) * d; k and petala_sakura(q, R * math.cos(a), R * math.sin(a), z + t * 5, 5.6 * (1.1 - t * .55), c if v != 2 or a > 0 else POLEN, math.cos(z + t * 6))
+        for a, d, z in ps: R = (12 + 33 * t) * d; k and (astro(q, R * math.cos(a), R * math.sin(a), 5 * (1.1 - t * .6), POLEN if z > 5 else c, z) if z > 2.4 else petala_sakura(q, R * math.cos(a), R * math.sin(a), z + t * 5, 5.6 * (1.1 - t * .55), c, math.cos(z + t * 6)))
         out.append(q)
     return out
 
 
 def polen(o, c, v):
-    """flor dourada parada no ar; os aneis se FECHAM e os graos correm para dentro: puxa tudo para o meio"""
-    out = []; rnd = np.random.default_rng(5); gs = [(rnd.uniform(0, TAU), rnd.uniform(0, 1)) for _ in range(26)]
+    """galaxia de cinco bracos em forma de flor; gira e engole os graos de luz: puxa tudo para o meio"""
+    out = []; rnd = np.random.default_rng(5); gs = [(rnd.uniform(0, TAU / 5), rnd.uniform(0, 1)) for _ in range(7)]; est = [(rnd.uniform(0, TAU / 5), rnd.uniform(15, 44), rnd.uniform(1.6, 4)) for _ in range(5)]
+    n = 6 if v == 0 else 5; lr = np.log(np.maximum(RR, 2))
     for k in range(8):
-        q = novo(); t = k / 8
-        for j in range(2):
-            u = (t + j / 2) % 1; r = 46 * (1 - u) + 7
-            m = (np.abs(RR - r) < 1.1) & (np.sin(TH * 9 + r * .25) > -.35); q[m] = rgb(o[1 + (u > .5)])
-        for a, f in gs:
-            u = (t + f) % 1; r = 45 * (1 - u) ** .8 + 5; z = a + u * 2.2; x, y = r * math.cos(z), r * math.sin(z); x2, y2 = (r + 6) * math.cos(z - .16), (r + 6) * math.sin(z - .16); risco(q, x2, y2, x, y, 1.6, o); ponto(q, x, y, .6 + u, o[2 + (u > .5)])
-        for i in range(8 if v == 0 else 6): n = 8 if v == 0 else 6; z = i * TAU / n + t * TAU / n; petala_sakura(q, 10 * math.cos(z), 10 * math.sin(z), z, 7.5 + .8 * math.sin(t * TAU), o)
-        for i in range(6): z = i * TAU / 6 - t * TAU / 6; ponto(q, 4 * math.cos(z), 4 * math.sin(z), 1.4, FOLHA[2] if v == 0 else c[1])
-        ponto(q, 0, 0, 2.8, o[3]); out.append(q)
+        q = novo(); t = k / 8; g = -t * TAU / n; fase = np.cos(n * (TH - g) + lr * 3.6 * n / 5); braco = np.clip(fase * .5 + .5, 0, 1) ** 1.7; queda = np.clip(1 - RR / 46, 0, 1)
+        tinta(q, np.where(RR < 46, braco * queda ** .55 * 1.05, 0), [o[0], o[1], o[1], o[2]], .12, .42)                          # poeira dos bracos
+        fio = np.clip(fase - .8, 0, 1) * 5 * queda ** .4; tinta(q, np.where((RR < 43) & (RR > 6), fio, 0), [o[1], o[2], o[3], o[3]], .25, .3)      # fio aceso em cada braco
+        fio2 = np.clip(np.cos(n * (TH - g) + lr * 3.6 * n / 5 + 1.5) - .9, 0, 1) * 10 * queda ** .5; tinta(q, np.where((RR < 40) & (RR > 14), fio2, 0), [c[0], c[1], c[1], c[2]], .35, .5)      # veio rosa entre eles
+        for j in range(n):
+            for a, d, m in est: z = a * 5 / n + g + j * TAU / n; astro(q, d * math.cos(z), d * math.sin(z), m * (.7 + .3 * math.sin(t * TAU + d)), o if d < 34 else c)
+            for a, f0 in gs[:4]: u = (t + f0) % 1; d = 46 * (1 - u) ** .8 + 4; z = a + g + j * TAU / n + u * 1.8; risco(q, (d + 5) * math.cos(z - .13), (d + 5) * math.sin(z - .13), d * math.cos(z), d * math.sin(z), 1.3, [o[1], o[2], o[3], o[3]])
+        flor_de_luz(q, 13 + math.sin(t * TAU), g + .3, o) if n == 5 else tinta(q, np.clip(1.2 - RR / 11, 0, 1), o, 0, .1)
+        astro(q, 0, 0, 9, o, .4); out.append(q)
     return out
 
 
 def chicote(c, v):
-    """cordao de petalas: estica da esquerda para a direita, estala e VOLTA enrolando a ponta"""
-    out = []
+    """cometa: a cabeca dispara para a direita, duas fitas de energia se trancam atras dela e recolhem"""
+    out = []; dour = POLEN
     for k in range(8):
-        q = novo(); L = (.35, .75, 1, 1, .85, .62, .36, .15)[k]; amp = (15, 12, 5, 8, 11, 13, 12, 8)[k]; fase = k * 1.15; n = max(5, int(34 * L)); pts = [(-46 + 90 * L * i / n, amp * math.sin(i / n * 5.2 + fase) * (i / n) ** .7 * (1 - .3 * i / n)) for i in range(n + 1)]
-        for (x0, y0), (x1, y1) in zip(pts, pts[1:]): risco(q, x0 - 1.5, y0, x1 + 1.5, y1, 3.4, [c[0], c[0], c[1], c[1]])
-        for (x0, y0), (x1, y1) in zip(pts, pts[1:]): risco(q, x0 - 1, y0 + .6, x1 + 1, y1 + .6, 1.3, [c[2]] * 4)
-        for i, (x, y) in enumerate(pts):
-            if i % 2 == 0: petala_sakura(q, x, y + (4 if i % 4 else -4), (1.1 if i % 4 else -1.1) + math.pi * .8 * (k > 3), 4.8, c, .9)
-            if v == 1 and i % 5 == 2: poli(q, [(x - 1.6, y), (x + 3, y + 7), (x + 1.6, y)], c[0])
-        x, y = pts[-1]; sakura(q, min(x, 41), y, k * .8, 7.5 if k < 6 else 5, c)
-        if k in (2, 3):
-            for i in range(6): z = i * TAU / 6 + k; risco(q, min(x, 38) + 8 * math.cos(z), y + 8 * math.sin(z), min(x, 38) + 15 * math.cos(z), y + 15 * math.sin(z), 1.6, c)
+        q = novo(); L = (.35, .78, 1, 1, .84, .6, .36, .15)[k]; amp = (13, 11, 8, 9, 11, 12, 10, 6)[k]; fase = k * 1.25; n = max(6, int(46 * L)); volta_ = k > 3
+        for j, (cor, w) in enumerate(((c, 4.6), (c, 3.4))):
+            pts = [(-46 + 86 * L * i / n, amp * (1 if j else -1) * math.sin(i / n * 7.5 * max(.5, L) + fase) * math.sin(min(1, i / n * 1.15) * math.pi * .92) ** .7) for i in range(n + 1)]
+            for i, ((x0, y0), (x1, y1)) in enumerate(zip(pts, pts[1:])): u = i / n; g = w * (.25 + .75 * u); risco(q, x0 - 1.5, y0, x1 + 1.5, y1, g, [cor[0], cor[0], cor[1], cor[1]])
+            for i, ((x0, y0), (x1, y1)) in enumerate(zip(pts, pts[1:])): u = i / n; risco(q, x0 - 1, y0, x1 + 1, y1, (.6 + 1.2 * u) * w / 4, [cor[2 + (u > .5)]] * 4)
+        x = min(38, pts[-1][0]); m = np.hypot((X - x) * np.where(X < x, .42, 1.15), Y); r_ = 9 if k < 6 else 6; tinta(q, np.clip(1.2 - m / r_, 0, 1), c, 0, .12); astro(q, x, 0, 11 if k in (2, 3) else 7, c if v != 2 else dour, k * .2)      # cabeca em gota
+        for i in range(9): u = ((i * .618 + k * .13) % 1); xx = -44 + 80 * L * u; yy = (13 + 3 * (i % 3)) * (1 if i % 2 else -1) * (.4 + .6 * u); (astro(q, xx, yy, 2 + i % 3, dour if i % 4 == 0 else c) if i % 3 else petala_sakura(q, xx, yy, i + k * .5, 5, c, math.cos(i + k)))
+        if v == 1: [risco(q, x - 16 - 6 * i, s_ * (6 + 5 * i), x + 3 - 5 * i, s_ * 3, 1.8, c) for i in range(2) for s_ in (1, -1)]
         out.append(q)
     return out
 
 
 def florada(c, o, seed=4):
-    """uma sakura enorme desabrocha de uma vez e as petalas se soltam"""
-    out = []; rnd = np.random.default_rng(seed); ps = [(i * TAU / 14 + rnd.uniform(-.2, .2), rnd.uniform(.75, 1.1), rnd.uniform(0, 6)) for i in range(14)]
+    """sakura de luz: acende no centro, abre inteira e se desfaz em estrelas"""
+    out = []; rnd = np.random.default_rng(seed); ps = [(i * TAU / 16 + rnd.uniform(-.2, .2), rnd.uniform(.6, 1.05), rnd.uniform(0, 6)) for i in range(16)]
     for k in range(8):
         q = novo(); t = k / 7
-        if k < 2: anel(q, 44 - 26 * k, 3, c[:3]); sakura(q, 0, 0, .3, 9 + 13 * k, c, o)
-        elif k < 5: anel(q, 24 + 9 * (k - 1), 5 - k * .7, c[:3], .25 * (k - 2)); sakura(q, 0, 0, .3 + k * .08, (0, 0, 40, 43, 40)[k], c, o)
-        if k == 4: q[BAY < .3] = 0
-        if k > 2:
-            for a, d, z in ps: r = 44 * d * (.45 + .55 * min(1, (t - .3) * 1.6)); petala_sakura(q, r * math.cos(a + t * .5), r * math.sin(a + t * .5) - 6 * t * t, z + t * 4, 7.5 * (1.15 - t), c if int(z * 7) % 4 else o, math.cos(z + t * 7))
+        if k < 5: flor_de_luz(q, (14, 33, 45, 47, 47)[k], .31 + k * .06, c, (1, 1, 1, .75, .35)[k], (0, 0, 0, .28, .55)[k])
+        if 0 < k < 4: flor_de_luz(q, (0, 15, 18, 13)[k], .31 + math.pi / 5 + k * .06, o)
+        if k < 4: astro(q, 0, 0, (20, 24, 17, 9)[k], o, .2 * k)
+        if k > 1: anel(q, 22 + 24 * min(1, t * 1.2), 4.5 * (1.1 - t), [c[0], c[1], o[2]], max(0, t * 1.3 - .4))
+        if k > 1:
+            for a, d, z in ps: d_ = 45 * d * (.4 + .6 * min(1, (t - .15) * 1.7)); x, y = d_ * math.cos(a + t * .5), d_ * math.sin(a + t * .5); astro(q, x, y, 5.5 * (1.15 - t), o if int(z * 7) % 3 == 0 else c, z) if int(z * 5) % 3 else petala_sakura(q, x, y, z + t * 4, 6.5 * (1.15 - t), c, math.cos(z + t * 7))
+        out.append(q)
+    return out
+
+
+def constelacao(c, o):
+    """amarelo e rosa juntos: as estrelas se ligam uma a uma, desenham uma sakura no chao e ela floresce"""
+    out = []; pts = []
+    for i in range(5): z = math.pi / 2 + i * TAU / 5; pts += [(16 * math.cos(z - TAU / 10), 16 * math.sin(z - TAU / 10)), (43 * math.cos(z - .3), 43 * math.sin(z - .3)), (36 * math.cos(z), 36 * math.sin(z)), (43 * math.cos(z + .3), 43 * math.sin(z + .3))]
+    for k in range(8):
+        q = novo(); t = k / 7; ate = min(20, (4, 11, 20, 20, 20, 20, 20, 20)[k])
+        if 2 <= k <= 5: flor_de_luz(q, (30, 45, 47, 47)[k - 2], math.pi / 2, c, (.35, .8, .7, .3)[k - 2], (.0, .0, .2, .5)[k - 2])
+        if 2 < k < 6: flor_de_luz(q, (22, 24, 14)[k - 3], math.pi / 2 + math.pi / 5, o, (1, .9, .5)[k - 3])
+        if k < 7:
+            for i in range(ate):
+                p0, p1 = pts[i], pts[(i + 1) % 20]; e = 1 + max(0, k - 4) * .04; risco(q, p0[0] * e, p0[1] * e, p1[0] * e, p1[1] * e, 1.6 if k < 5 else .9, [(o if i % 4 in (1, 2) else c)[1 + (k > 1)]] * 4)
+        for i in range(ate): x, y = pts[i]; e = 1 + max(0, k - 4) * .04; astro(q, x * e, y * e, (6.5 if i == ate - 1 and k < 3 else 4.6) * (1 if k < 5 else 1.5 - t), o if i % 4 in (1, 3) else c, k * .3)
+        if k in (3, 4): astro(q, 0, 0, 26 - 8 * (k - 3), o, 0)
+        if k > 4: anel(q, 30 + 15 * (t - .5) * 2, 3 * (1.2 - t), [c[0], c[1], o[2]], t - .4)
         out.append(q)
     return out
 
@@ -218,7 +250,7 @@ def redemoinho(c, o):
         for i in range(9):
             y = -38 + i * 9; w = 7 + i * 3.6; cx = 3.5 * math.sin(t * TAU + i * .7); e = np.abs(np.hypot((X - cx) / w, (Y - y) / (w * .3)) - 1); an = np.arctan2((Y - y) / .3, X - cx); g = (mod(an - t * TAU * 2 - i * .8) + math.pi) / TAU
             tinta(q, np.where((e < .26) & (BAY < g * 1.5), (1 - e / .3) * (.4 + .7 * g), 0), c)
-        for i in range(15): u = (i * .618) % 1; z = t * TAU * (1 + i % 2) + i * 2.4; y = -38 + 76 * ((u + t) % 1); w = 9 + (y + 38) * .42; petala_sakura(q, w * math.cos(z), y + w * .28 * math.sin(z), z, 5.2, o if i % 5 == 0 else c, math.cos(z))
+        for i in range(15): u = (i * .618) % 1; z = t * TAU * (1 + i % 2) + i * 2.4; y = -38 + 76 * ((u + t) % 1); w = 9 + (y + 38) * .42; petala_sakura(q, w * math.cos(z), y + w * .28 * math.sin(z), z, 5.2, o if i % 5 == 0 else c, math.cos(z)) if i % 3 == 0 else astro(q, w * math.cos(z), y + w * .28 * math.sin(z), 3.6, o if i % 2 else c, z)
         out.append(q)
     return out
 
@@ -237,14 +269,32 @@ def explosao(c, o):
     return out
 
 
+def energia(q, t, larg, alt, c, forca, semente=0):
+    """chama de energia em volta do corpo, por tras dele; ciclo fechado em t"""
+    h = (Y + 17) / alt; w = larg * np.clip(1 - np.clip(h, 0, 2) ** 2.2 * .9, .05, 1) * (1 + .16 * np.sin(Y * .42 - t * TAU + semente) + .1 * np.sin(Y * .23 - 2 * t * TAU + X * .1))
+    v = np.where((h > 0) & (h < 1.05) & (np.hypot(X / 9, (Y + 2) / 14) > 1), np.clip(1 - np.abs(X) / np.maximum(w, .1), 0, 1), 0); m = novo(); tinta(m, np.where(v > 0, np.clip(1.05 - v * .8, 0, 1) * forca * np.clip(v * 7, 0, 1) * np.clip(1.25 - h, 0, 1), 0), c, .2, .55); p = m[..., 3] > 0; q[p] = m[p]
+
+
+def orbita(q, t, r, n, c, o, lado, tam):
+    """anel inclinado de poeira de estrelas e petalas de luz"""
+    for i in range(n * 4): z = i * TAU / (n * 4) + lado * t * TAU / n; x, y = r * math.cos(z), -11 + r * .33 * math.sin(z) + lado * x_(z, r); ponto(q, x, y, .5, c[1 + i % 2])
+    for i in range(n): z = i * TAU / n + lado * t * TAU / n; x, y = r * math.cos(z), -11 + r * .33 * math.sin(z) + lado * x_(z, r); astro(q, x, y, tam, o if i % 2 == 0 and n % 2 == 0 and False else c, z) if i % 2 else petala_sakura(q, x, y, z * lado, tam, c, .6)
+def x_(z, r): return r * .16 * math.cos(z)
+
+
 def aura_flora(c, o):
     out = []
     for k in range(8):
-        q = novo(); t = k / 8
-        for s, r in ((1, 25), (-1, 20)):
-            for i in range(8): z = i * TAU / 8 + s * t * TAU / 8; x, y = r * math.cos(z), -13 + r * .34 * math.sin(z); petala_sakura(q, x, y, z * s, 4.6, c if s > 0 else o, .55)
-        for i in range(9): u = (i * .618 + t) % 1; x = 19 * math.sin(i * 2.4 + u * 2); petala_sakura(q, x, -15 + 50 * u, i + u * 6, 4.4 * math.sin(u * math.pi) + .5, o if i % 3 == 0 else c, math.cos(i + u * 8))
+        q = novo(); t = k / 8; energia(q, t, 21, 60, [c[0], c[1], c[1], c[2]], 1.5); energia(q, t, 15, 46, [o[1], o[1], o[2], o[3]], .95, 2)
+        orbita(q, t, 27, 8, c, o, 1, 4.6); orbita(q, t, 21, 6, o, c, -1, 3.8)
+        for i in range(8): u = (i * .618 + t) % 1; x = 18 * math.sin(i * 2.4 + u * 2); astro(q, x, -15 + 50 * u, 4 * math.sin(u * math.pi), o if i % 3 == 0 else c, u * 3)
         out.append(q)
+    return out
+
+
+def aura_calma(c, o):
+    out = []
+    for k in range(8): q = novo(); t = k / 8; energia(q, t, 14, 42, [c[0], c[1], c[1], c[2]], 1); orbita(q, t, 18, 4, c, o, 1, 3.2); [astro(q, 14 * math.sin(i * 2.4 + u * 2), -14 + 34 * u, 2.8 * math.sin(u * math.pi), o) for i in range(3) for u in [(i / 3 + t) % 1]]; out.append(q)
     return out
 
 
@@ -271,40 +321,43 @@ def medidor(c, o):
 def folha(v):
     c, o = PALETA[v]; a = rajada(c, v); voa = []
     for k in range(6):
-        q = novo(); risco(q, -19, 2 * math.sin(k), -2, 0, 2.2, c)
-        if v == 0: sakura(q, 0, 0, k * TAU / 30, 9, o, FLOR)
-        elif v == 2: sakura(q, 0, 0, k * TAU / 30, 9, c)
-        else: petala_sakura(q, 0, 0, k * TAU / 6, 8.5, c, .5 + .5 * abs(math.cos(k * math.pi / 3)))
+        q = novo(); w_ = o if v == 0 else c; risco(q, -24, 2 * math.sin(k * TAU / 6), 0, 0, 3, w_); risco(q, -16, -2 * math.sin(k * TAU / 6), 0, 0, 1.6, [w_[2]] * 4)
+        flor_de_luz(q, 7.5, k * TAU / 30, w_); astro(q, 0, 0, 8.5 if k % 2 else 6.5, w_, k * TAU / 24)
         voa.append(q)
     fimp = estouro(6, 34, o, 8, 9); rnd = np.random.default_rng(2)
     for k, q in enumerate(fimp):
-        for i in range(9): z = i * TAU / 9 + .2; r = (8 + 6.4 * k); petala_sakura(q, r * math.cos(z), r * math.sin(z), z + k * .5, 6.5 - k * .7, c if i % 2 else o)
+        for i in range(9): z = i * TAU / 9 + .2; r = (8 + 6.4 * k); astro(q, r * math.cos(z), r * math.sin(z), 8 - k, c if i % 3 == 0 else o, k * .3)
     hit = brilho(16, c, 4)
-    for k, q in enumerate(hit): [petala_sakura(q, (5 + 5 * k) * math.cos(z), (5 + 5 * k) * math.sin(z), z + k * .6, 4.8 - k * .7, c if i % 2 else o) for i, z in enumerate(np.arange(5) * TAU / 5 + .3)]
+    for k, q in enumerate(hit): [astro(q, (5 + 5 * k) * math.cos(z), (5 + 5 * k) * math.sin(z), 5 - k * .8, c if i % 2 else o, z) for i, z in enumerate(np.arange(5) * TAU / 5 + .3)]
     tiro = brilho(13, c, 3)
     for k, q in enumerate(tiro): [petala_sakura(q, (4 + 6 * k) * math.cos(z), (4 + 6 * k) * math.sin(z), z, 5 - k * .8, c) for z in (-.7, 0, .7)]
-    au = flutua(8, c, 7 + v, lambda q, x, y, s, r, cc: s > .3 and petala_sakura(q, x, y, r, 3.8 * s, cc, math.cos(r)), 5); ras = []
+    au = aura_calma(c, o); ras = []
     for k in range(5): q = novo(); t = k / 5; [petala_sakura(q, (i - 1.5) * 6 * (1 + t * .5), -14 + (i % 3) * 3 * t, i + t * 3, 3.6 * (1 - t), (c, o, FOLHA)[i % 3]) for i in range(4)]; ras.append(q)
     ic = [novo()]
     if v < 0:
         i1 = polen(SOL, FLOR, 0)[2]; i2 = novo()
-        for j in range(3):
-            z = j * TAU / 3 + .5; b = bez((0, 0), gira([(20, 16)], z)[0], gira([(37, -4)], z)[0], 12)
-            for (x0, y0), (x1, y1) in zip(b, b[1:]): risco(i2, x0, y0, x1 + .5, y1, 4, CIPO)
-            for x, y in b[2::3]: petala_sakura(i2, x, y, z + 1, 6, CIPO)
-        sakura(i2, 0, 0, .3, 13, CIPO); i3 = novo(); anel(i3, 36, 5, POLEN); sakura(i3, 0, 0, math.pi / 2, 31, IMORTAL); ic = [moldura('3A1406', 'FFD23D', i1), moldura('2A0520', 'FF8AC0', i2), moldura('3A2030', 'FFE9C2', i3)]
-    return [a, espelha(a), polen(o, c, v), chicote(c, v), voa, florada(c, o), redemoinho(c, o), fimp, hit, tiro, au, aura_flora(c, o), ras, ic, explosao(c, o), caindo(c), medidor(c, o)]
+        for j in range(4):                                                  # quatro cometas em cruz
+            z = j * TAU / 4 + .5; dx, dy = math.cos(z), math.sin(z); risco(i2, 2 * dx, 2 * dy, 36 * dx, 36 * dy, 6, CIPO); risco(i2, 6 * dx - 5 * dy, 6 * dy + 5 * dx, 32 * dx, 32 * dy, 2.4, CIPO); astro(i2, 32 * dx, 32 * dy, 9, CIPO, z)
+        flor_de_luz(i2, 14, .3, CIPO); i3 = constelacao(IMORTAL, POLEN)[3]; ic = [moldura('3A1406', 'FFD23D', i1), moldura('2A0520', 'FF8AC0', i2), moldura('3A2030', 'FFE9C2', i3)]
+    return [a, espelha(a), polen(o, c, v), chicote(c, v), voa, florada(c, o), redemoinho(c, o), fimp, hit, tiro, au, aura_flora(c, o), ras, ic, explosao(c, o), caindo(c), medidor(c, o), constelacao(c, o)]
 
 
 # ------------------------------------------------------------------ o jardim: cobre a tela toda
 def jardim():
-    """8 quadros de 480x270 em ciclo: ceu rosa translucido, galhos nos cantos, chao forrado e tres camadas de petalas caindo"""
+    """8 quadros de 480x270 em ciclo: nebulosa rosa translucida, estrelas que piscam, galaxias ao longe, galhos nos cantos e petalas caindo"""
     W, A = 480, 270; col = lambda h, a: tuple(rgb(h)[:3]) + (a,); rnd = np.random.default_rng(77); b4 = np.tile(B, (A // 4 + 1, W // 4))[:A, :W]
     y, x = np.mgrid[0:A, 0:W]; borda = np.clip(np.hypot((x - W / 2) / (W / 2), (y - A / 2) / (A / 2)), 0, 1.4)      # mais forte nas bordas, claro no meio
     fundo = np.zeros((A, W, 4), np.uint8); nivel = np.clip((borda * 4.2 + b4).astype(int), 0, 5)
-    for i, (h, a) in enumerate((('FF5FA8', 98), ('FF5CA4', 106), ('FB5AA0', 114), ('F765A6', 118), ('E85298', 122), ('D44489', 138))): fundo[nivel == i] = col(h, a)
+    def ruido(sem, passo):                                                  # nuvem suave
+        g = np.random.default_rng(sem).random((A // passo + 3, W // passo + 3)); u, v = x / passo, y / passo; i, j = u.astype(int), v.astype(int); a, b = u - i, v - j; a, b = a * a * (3 - 2 * a), b * b * (3 - 2 * b)
+        return (g[j, i] * (1 - a) + g[j, i + 1] * a) * (1 - b) + (g[j + 1, i] * (1 - a) + g[j + 1, i + 1] * a) * b
+    nuv = .5 * ruido(1, 90) + .3 * ruido(2, 42) + .2 * ruido(3, 20); nuv = np.clip((nuv - .28) / .44, 0, 1); nivel = np.clip((nuv * 4.4 + borda * .7 + b4 * .9 + .35).astype(int), 0, 6)
+    for i, (h, a) in enumerate((('7A22B0', 128), ('A52CB0', 126), ('D93AA4', 126), ('FA50A2', 128), ('FF6CB4', 132), ('FF8CC8', 138), ('FFAEDC', 144))): fundo[nivel == i] = col(h, a)
     perto = np.hypot(x - W / 2, y - A / 2) + b4 * 10                       # clareira: o heroi e quem encosta nele ficam nitidos
     for r_, a in ((40, 82), (31, 68), (22, 56)): fundo[perto < r_, 3] = a
+    for gx, gy, gr, inc, cor in ((112, 196, 34, .5, ('FFB01F', 'FFE870')), (372, 178, 26, .42, ('FFA6DA', 'FFFFFF')), (250, 40, 20, .38, ('FFB01F', 'FFFFFF'))):       # galaxias ao longe
+        dx, dy = x - gx, (y - gy) / inc; dr = np.hypot(dx, dy); br = np.cos(2 * np.arctan2(dy, dx) + np.log(np.maximum(dr, 1)) * 5) * .5 + .5; v = np.clip(1 - dr / gr, 0, 1) * (.35 + .8 * br) + np.clip(1 - dr / (gr * .25), 0, 1)
+        fundo[v > .28 + b4 * .5] = col(cor[0], 170); fundo[v > .62 + b4 * .5] = col(cor[1], 215)
     base = Image.fromarray(fundo); d = ImageDraw.Draw(base)
     def forma(d, x, y, a, t, h, al, vira): d.polygon([(x + u * math.cos(a) - w * vira * math.sin(a), y + u * math.sin(a) + w * vira * math.cos(a)) for u, w in ((-t, 0), (-.4 * t, -.45 * t), (.4 * t, -.55 * t), (t, -.22 * t), (.7 * t, 0), (t, .22 * t), (.4 * t, .55 * t), (-.4 * t, .45 * t))], fill=col(h, al))
     def flor_(x, y, r, g, al=205):
@@ -317,11 +370,18 @@ def jardim():
         for s in (-1, 1): ramo(x2, y2, a + s * rnd.uniform(.22, .6), L * rnd.uniform(.62, .8), w * .66)
         if L < 26: flor_(x2, y2, 5 + rnd.uniform(0, 3), rnd.uniform(0, 6))
     ramo(-6, 5, .26, 43, 9); ramo(W + 6, 3, math.pi - .28, 45, 9); ramo(-6, 96, -.5, 20, 4); ramo(W + 6, 104, math.pi + .45, 20, 4)
-    for i in range(420): u = rnd.uniform(0, 1) ** 2.4; forma(d, rnd.uniform(0, W), A - 2 - 40 * u, rnd.uniform(0, 6), rnd.uniform(2, 4.4), ('F0609A', 'FFB3D1', 'FFD3E4', 'C93A7C')[rnd.integers(4)], 215, .6)         # tapete
-    camadas = [(rnd.uniform(0, W), rnd.uniform(0, A), rnd.uniform(0, TAU), n, t, al) for n, t, al, q in ((1, 2.4, 150, 60), (1, 3.8, 205, 40), (2, 6, 235, 14)) for _ in range(q)]
+    for i in range(170): u = rnd.uniform(0, 1) ** 2.4; forma(d, rnd.uniform(0, W), A - 2 - 40 * u, rnd.uniform(0, 6), rnd.uniform(2, 4.4), ('F0609A', 'FFB3D1', 'FFD3E4', 'C93A7C')[rnd.integers(4)], 215, .6)         # tapete
+    camadas = [(rnd.uniform(0, W), rnd.uniform(0, A), rnd.uniform(0, TAU), n, t, al) for n, t, al, q in ((1, 2.4, 150, 30), (1, 3.8, 205, 34), (2, 6, 235, 14)) for _ in range(q)]
+    ceu = [(rnd.uniform(0, W), rnd.uniform(0, A), rnd.uniform(0, TAU), rnd.choice([0, 1, 1, 2, 4])) for _ in range(150)]
     s = Image.new('RGBA', (W * 2, A * 4)); quadros = []
     for k in range(8):
         im = base.copy(); d2 = ImageDraw.Draw(im); T = A + 30
+        for i, (ex, ey, ef, et) in enumerate(ceu):                            # estrelas piscando
+            b = .5 + .5 * math.sin(TAU * k / 8 + ef); c_ = col(('FFFFFF', 'FFE870', 'FFD3F0')[i % 3], int(90 + 165 * b)); L = round(et * b)
+            d2.line((ex - L, ey, ex + L, ey), fill=c_); d2.line((ex, ey - L, ex, ey + L), fill=c_)
+        for i, (ex, ey, k0) in enumerate(((60, 30, 0), (300, 60, 3), (420, 20, 5))):        # estrelas cadentes
+            u = (k - k0) % 8
+            if u < 3: px_, py_ = ex + 34 * u, ey + 15 * u; d2.line((px_ - 30, py_ - 13, px_, py_), fill=col('FFD3F0', 150), width=1); d2.line((px_ - 12, py_ - 5, px_, py_), fill=col('FFFFFF', 245), width=2)
         for x0, y0, f, n, t, al in camadas:                                   # cada petala anda um numero inteiro de telas/8: o ciclo fecha sem pulo
             u = k / 8; passo = T / 8 * n; irmas = [((y0 + passo * (u + j)) % T - 15, j) for j in range(8 // n)] if t < 3 else [((y0 + T / 2 * (u + j)) % T - 15, j) for j in range(2)]
             for yy, j in irmas[:2]:

@@ -1770,6 +1770,12 @@ static void runMec(Obj player, Obj gun, Obj ammo, Obj gunData, bool paused) {
                         Obj tr = u > .5f && u < reach * 1.08f && w < .2f * reach + .25f && gHooks.size() < 40 ? alive(f.tr) : nullptr;
                         if (tr) { gHooks.push_back({il2cpp_gchandle_new_weakref(tr, false), f.res, .5f, s.ang}); s.dir.z = 7; }
                     }
+                    // amarelo + rosa: o cometa passa com uma galaxia aberta e as estrelas dela viram uma constelacao que floresce no chao
+                    if (!s.extra) for (size_t j = 0; j < count; j++) if (gShots[j].proj && gShots[j].kind == 2 && gShots[j].step == 1 && gShots[j].dir.y < 5) {
+                        gShots[j].dir.y = 9;       // uma vez por galaxia
+                        V3 c = gShots[j].see;
+                        spawn(*p, gun, 7, c, 0, clampf(M(m, "constelacao"), .05f, 20), 1, clampf(M(m, "raio"), .5f, 6) * 1.1f);
+                    }
                 }
                 if (s.age >= life) { done = true; if (s.dir.z > 5) spawn(*p, gun, 5, {me.x + cosf(s.ang) * 1.5f, me.y + sinf(s.ang) * 1.5f, 0}, 0, clampf(M(m, "aperto"), .05f, 20), 1, .95f); }
             } else if (s.kind == 4) {              // petala: persegue
@@ -1780,6 +1786,10 @@ static void runMec(Obj player, Obj gun, Obj ammo, Obj gunData, bool paused) {
                 if (s.left < was) gain(was - s.left);
                 turnTo(proj, s.ang); face = s.ang; zoom = gSt.size * pop(s.age / .16f);
                 done = s.age > 2.2f;
+            } else if (s.kind == 7) {              // constelacao: liga as estrelas e so entao acerta
+                vel(proj, 0, 0); turnTo(proj, 0); face = 0; look = 9; zoom = s.reach / 1.4f;
+                if (!s.step && s.age > .27f) { s.step = 1; put<int32_t>(proj, fProjectile_piercing, 999); gain(hitArea(*p, proj, go, at, s.reach)); }
+                done = s.age > .72f;
             } else if (s.kind == 5) {              // flor que desabrocha no lugar
                 vel(proj, 0, 0); turnTo(proj, 0); face = 0; zoom = s.reach / 1.4f;
                 if (!s.step && s.age > .07f) { s.step = 1; put<int32_t>(proj, fProjectile_piercing, 999); gain(hitArea(*p, proj, go, at, s.reach)); }
