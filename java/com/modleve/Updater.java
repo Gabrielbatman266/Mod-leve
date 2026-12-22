@@ -38,7 +38,7 @@ final class Updater {
             String n = o.getName();
             if (n.startsWith("libmod-") && !n.equals("libmod-" + v + ".so") && !n.equals("libmod-" + old + ".so")) o.delete();
         }
-        return "Mod Leve " + v + " baixado. Feche e abra o jogo para usar. " + l[5];
+        return "Mod Leve " + v + " está pronto. " + l[5];
     }
 
     static boolean verify(byte[] data, byte[] sig) throws Exception {

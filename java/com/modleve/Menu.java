@@ -117,7 +117,7 @@ public final class Menu extends FrameLayout {
         bubble.setBackground(box(0xE6131019, RED, 2));
         LayoutParams bp = new LayoutParams(px(46), px(46), Gravity.TOP | Gravity.LEFT);
         bp.leftMargin = px(12);
-        bp.topMargin = px(96);
+        bp.topMargin = px(140);                      // abaixo do contador de municao do jogo
         addView(bubble, bp);
         bubble.setContentDescription("Abrir Mod Leve");
         bubble.setOnTouchListener(new Drag());
@@ -439,16 +439,52 @@ public final class Menu extends FrameLayout {
         note("Os poderes de botão disparam juntos no mesmo botão de habilidade. Muitos poderes ao mesmo tempo podem pesar no celular.");
     }
 
+    /** Primeiro o programa, depois os desenhos: se ha versao nova, os desenhos dela so sao baixados quando ela estiver rodando. */
     void checkUpdate() {
         final File dir = new File(getContext().getFilesDir(), "modleve-update");
         final int game = gameVersion();
         new Thread(new Runnable() { @Override public void run() {
-            final String m;
-            try { m = Updater.run(dir, build(), game); } catch (Exception e) { return; }      // sem internet: tenta na proxima vez
-            if (m != null) post(new Runnable() { @Override public void run() {
-                android.widget.Toast.makeText(getContext(), m, android.widget.Toast.LENGTH_LONG).show();
+            String s = null;
+            boolean failed = false;
+            try { s = Updater.run(dir, build(), game); } catch (Exception e) { failed = true; }      // sem internet: tenta na proxima vez
+            final String m = s;
+            final boolean wait = m != null || failed;
+            post(new Runnable() { @Override public void run() {
+                if (m != null) updateCard(m);
+                if (!wait || !new File(packDir(), "index.txt").exists()) download();
             } });
         } }).start();
+    }
+
+    void updateCard(String msg) {
+        final LinearLayout c = column();
+        c.setPadding(px(16), px(12), px(16), px(12));
+        c.setBackground(box(BG, RED, 2));
+        c.setClickable(true);
+        TextView t = text(msg, 14, CREAM, true);
+        c.addView(t);
+        TextView n = text("Reiniciar encerra a partida atual.", 12, DIM, false);
+        n.setPadding(0, px(4), 0, px(10));
+        c.addView(n);
+        LinearLayout r = row();
+        TextView go = button("Reiniciar agora"), later = button("Depois");
+        go.setOnClickListener(new OnClickListener() { @Override public void onClick(View v) { restart(); } });
+        later.setOnClickListener(new OnClickListener() { @Override public void onClick(View v) { removeView(c); } });
+        r.addView(go, new LinearLayout.LayoutParams(0, px(44), 1));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, px(44), 1);
+        lp.leftMargin = px(8);
+        r.addView(later, lp);
+        c.addView(r, new LinearLayout.LayoutParams(-1, -2));
+        addView(c, new LayoutParams(px(340), -2, Gravity.CENTER));
+    }
+
+    /** Fecha o jogo por completo e abre de novo: a versao nova so entra num processo novo. */
+    void restart() {
+        try {
+            android.content.Intent i = getContext().getPackageManager().getLaunchIntentForPackage(getContext().getPackageName());
+            getContext().startActivity(android.content.Intent.makeRestartActivityTask(i.getComponent()));
+        } catch (Exception e) { /* sem tela inicial: so fecha, e a pessoa abre de novo */ }
+        android.os.Process.killProcess(android.os.Process.myPid());
     }
 
     @SuppressWarnings("deprecation")
@@ -466,7 +502,6 @@ public final class Menu extends FrameLayout {
 
     void startPacks() {
         if (new File(packDir(), "index.txt").exists()) packs(packDir().getPath());
-        download();
     }
 
     void download() {
