@@ -20,6 +20,8 @@ O nome da pasta aceita letras minúsculas, números e hífen. Cada PNG pode ter 
 
 Todos aceitam `dano`, `intervalo`, `pente`, `recarga`, `tiros`, `abertura`, `velocidade`, `empurrao`, `perfurar` e `tamanho`.
 
+Aparência: `desenho=tipo;linha,quadros;ms;volta` anima cada golpe, `fantasma` deixa cópias para trás e `fim` toca ao acabar. As linhas são as do `fx.png`.
+
 `melhoria=Nome;Texto;campo*1.3,campo+1` vai até o nível 5. `evolucao=Nome;Texto;campo=1;coluna:linha` (três por arma) aparece na tela de evolução do jogo com o ícone indicado.
 
 Os três primeiros pacotes usam sprites do [Ninja Adventure](https://pixel-boy.itch.io/ninja-adventure-asset-pack), de pixel-boy e AAA, licença CC0.

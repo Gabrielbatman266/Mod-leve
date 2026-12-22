@@ -11,21 +11,30 @@ atirar=3:4
 texto=Um espadachim que corta o vento. Suas lâminas atravessam inimigos.
 vida=4
 # efeitos do fx.png (coluna:linha)
-fx_quadro=32,32
+fx_quadro=96,96
 fx_ppu=32
-fx_tiro=0:1,1:1,2:1,3:1,4:1,5:1
-fx_aura=0:2,1:2,2:2,3:2,4:2,5:2,6:2,7:2
-fx_rastro=0:3,1:3,2:3,3:3,4:3,5:3
+fx_bala=2:0,2:1,0:2,0:4
+fx_aura=0:7,1:7,2:7,3:7,4:7,5:7,6:7,7:7
+fx_rastro=0:8,1:8,2:8,3:8,4:8
+fx_impacto=0:6,1:6,2:6,3:6,4:6
 poderes=Katana
 arma=Lâmina do Horizonte
 arma_texto=Combo de três golpes: dois cortes largos em volta de você e uma onda gigante que atravessa tudo.
 arma_base=RevolverData
-arma_ppu=18
+arma_ppu=40
 # funcionamento proprio (veja packs/README.md)
 tipo=combo
 balas=RevolverData,RevolverData,RevolverData
-fx_bala=0:0,1:0,2:0,3:0
-fx_icone=0:4,1:4,2:4
+fx_icone=0:9,1:9,2:9
+# aparencia de cada golpe: tipo;linha,quadros;milissegundos;volta ao quadro (-1 = toca uma vez)
+desenho=0;0,6;38;-1
+desenho=1;1,6;38;-1
+desenho=2;2,4;55;0
+desenho=3;4,6;60;0
+desenho=5;5,6;45;0
+# o que fica para tras: tipo;linha,quadros;ms;a cada quantos ms
+fantasma=2;3,4;45;80
+fim=2;3,4;50
 mec=dano=22,intervalo=0.3,pente=12,recarga=1,tiros=1,abertura=24,velocidade=15,empurrao=3,perfurar=99
 mec=alcance=1.35,tamanho=1.5,golpe3=2.2,petalas=0,petala_golpe=0,iaido=0,ondas=0,roda=0
 melhoria=Fio Afiado;+30% de dano;dano*1.3
@@ -33,6 +42,6 @@ melhoria=Postura Larga;Cortes 20% maiores e mais longe;alcance*1.15,tamanho*1.2
 melhoria=Saque Rápido;Combo 18% mais rápido;intervalo*0.82
 melhoria=Flor de Aço;A onda solta +2 pétalas que perseguem inimigos;petalas+2
 melhoria=Último Corte;O último golpe do pente lança +6 ondas em círculo;iaido+6
-evolucao=Tempestade de Pétalas;Todo golpe solta pétalas que caçam inimigos;petala_golpe+2,petalas+3;0:4
-evolucao=Corte do Vazio;Todos os golpes viram ondas gigantes;ondas=1,tamanho*1.25,dano*1.3,intervalo*1.15;1:4
-evolucao=Dança das Mil Lâminas;Os cortes giram ao seu redor sem parar;roda=1,alcance*1.3,intervalo*0.65;2:4
+evolucao=Tempestade de Pétalas;Todo golpe solta pétalas que caçam inimigos;petala_golpe+2,petalas+3;0:9
+evolucao=Corte do Vazio;Todos os golpes viram ondas gigantes;ondas=1,tamanho*1.25,dano*1.3,intervalo*1.15;1:9
+evolucao=Dança das Mil Lâminas;Os cortes giram ao seu redor sem parar;roda=1,alcance*1.3,intervalo*0.65;2:9
