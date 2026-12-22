@@ -32,6 +32,11 @@ def fita(pts, w0, w1, meio=None):
     return a + b[::-1]
 
 
+def desloca(m, dy, dx):
+    """anda com a mascara sem dar a volta pela outra borda"""
+    r = np.zeros_like(m); h, w = m.shape; r[max(0, dy):h + min(0, dy), max(0, dx):w + min(0, dx)] = m[max(0, -dy):h + min(0, -dy), max(0, -dx):w + min(0, -dx)]; return r
+
+
 class Tela:
     def __init__(s, w, h, escala=1, ox=0, oy=0):
         s.e, s.ox, s.oy = escala, ox, oy
@@ -47,7 +52,7 @@ class Tela:
         """tons = (sombra, base, luz). A luz vem de um lado so (dx, dy), entao nunca vira almofada"""
         m = s.mascara(pts) if not isinstance(pts, np.ndarray) else pts
         if dentro is not None: m = m & dentro
-        def anda(k): return np.roll(m, (round(dy * k * s.e * SS), round(dx * k * s.e * SS)), (0, 1))
+        def anda(k): return desloca(m, round(dy * k * s.e * SS), round(dx * k * s.e * SS))
         s.pinta(m, tons[1])
         if sombra and tons[0]: s.pinta(m & ~anda(sombra), tons[0])
         if luz and len(tons) > 2: s.pinta(m & ~anda(-luz), tons[2])

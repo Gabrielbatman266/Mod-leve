@@ -5,7 +5,40 @@ import sys, pathlib
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 from gera_efeitos import *
 import gera_herois as H
-import gera_deuses
+import gera_deuses, gera_efeitos
+from pixel import Tela, curva, fita, desloca
+
+# Neste heroi a energia e feita de blocos lisos: nada de borda pontilhada, e o que se desfaz quebra em lascas inteiras
+BAY[...] = .06 + .88 * np.abs(((TH / TAU * 14 + RR * .035) % 1) * 2 - 1)
+
+
+def tinta(q, v, cor, corte=0.0, granula=0.0):
+    for i, c in enumerate(cor): q[v > corte + (1 - corte) * (0, .2, .46, .76)[i]] = rgb(c)
+    return q
+
+
+gera_efeitos.tinta = tinta
+
+
+def tela(): return Tela(N, N, 1, C + .5, C + .5)              # desenha em volta do meio do quadro; aqui o y cresce para baixo
+
+
+def solta(t): return np.array(t.reduz().limpa().imagem())
+
+
+def varre(q, menor=4):
+    """apaga as ilhas com menos de `menor` pixels e troca o pixel perdido pela cor em volta"""
+    m = q[..., 3] > 0; visto = ~m
+    for y, x in zip(*np.nonzero(m)):
+        if visto[y, x]: continue
+        visto[y, x] = True; ilha = [(y, x)]
+        for a, b in ilha:
+            for c in range(max(0, a - 1), min(N, a + 2)):
+                for d in range(max(0, b - 1), min(N, b + 2)):
+                    if not visto[c, d]: visto[c, d] = True; ilha.append((c, d))
+        if len(ilha) < menor:
+            for a, b in ilha: q[a, b] = 0
+    return q
 
 D = P / 'guardiao'; D.mkdir(exist_ok=True)
 FLOR = ['6A1E9A', 'F2509F', 'FFA6DA', 'FFFFFF']             # rosa de nebulosa: borda violeta, miolo branco
@@ -39,52 +72,58 @@ def sakura(q, x, y, a, r, cor, meio=POLEN, n=5):
 
 # ------------------------------------------------------------------ retrato (o corpo fica em gera_deuses.py)
 def retrato():
-    """jovem mago serio: manto preto assimetrico com galho bordado, trancas brancas repicadas e olhos vermelhos"""
-    H.TIN.update(CORES, n='140E18', w='FFF6EE', R='9E1022', o='FF8A7A'); t = H.T(); f = t.f
-    def mecha(a, b, c, w, conta=True, luz=True):
-        """tranca que afina ate a ponta, com gomos na diagonal e uma conta de ouro"""
-        p = bez(a, b, c, 25); e, d, m = [], [], []
-        for i, (x, y) in enumerate(p):
-            x0, y0 = p[max(0, i - 1)]; x1, y1 = p[min(24, i + 1)]; l = math.hypot(x1 - x0, y1 - y0) or 1; r = w * (1 - (i / 24) ** 2.2) + .4; nx, ny = -(y1 - y0) / l * r, (x1 - x0) / l * r; e.append((x + nx, y + ny)); d.append((x - nx, y - ny)); m.append((x, y))
-        s_ = 1 if e[8][0] < d[8][0] else 0; claro, escuro = (d, e) if s_ else (e, d)
-        f('h', *(e + d[::-1])); luz and f('H', *([(m[i][0] * .7 + escuro[i][0] * .3, m[i][1] * .7 + escuro[i][1] * .3) for i in range(25)] + claro[::-1]))
-        for i in range(3, 21, 3): f('B' if not luz else 'h', escuro[i] + (1,), (claro[i + 1][0], claro[i + 1][1], 1), (claro[i + 1][0], claro[i + 1][1] + 2.2, 1), (escuro[i][0], escuro[i][1] + 1.4, 1)) if luz else None
-        if conta: f('y', e[16] + (1,), d[16] + (1,), d[19] + (1,), e[19] + (1,)); f('Y', m[16] + (1,), claro[16] + (1,), claro[18] + (1,), m[18] + (1,))
-    def pet(x, y, a, r, c1='p', c2='P'):
-        g = lambda u, v: (x + r * (u * math.cos(a) - v * math.sin(a)), y + r * (u * math.sin(a) + v * math.cos(a))); f(c1, g(-1, 0) + (1,), g(.1, -.6), g(1, -.24) + (1,), g(.72, 0) + (1,), g(1, .24) + (1,), g(.1, .6)); f(c2, g(-.6, 0) + (1,), g(.1, -.38), g(.6, 0) + (1,))
-    def flor_(x, y, r, c1='p', c2='P'):
-        for i in range(5): z = -math.pi / 2 + i * TAU / 5; pet(x + r * .55 * math.cos(z), y + r * .55 * math.sin(z), z, r * .5, c1, c2)
-        f('y', (x - r * .2, y), (x, y - r * .2), (x + r * .2, y), (x, y + r * .2)); f('Y', (x - r * .1, y), (x, y - r * .1), (x + r * .1, y), (x, y + r * .1))
-    # trancas de tras, jogadas pelo vento
-    for a, b, c, w in (((186, 70), (250, 84), (264, 168), 12), ((190, 96), (236, 124), (246, 214), 11), ((184, 120), (214, 160), (212, 236), 10), ((84, 80), (34, 104), (16, 178), 11), ((86, 110), (52, 150), (46, 226), 10)): mecha(a, b, c, w, True, a[0] > 100)
-    # pescoco e manto
-    f('d', (108, 186, 1), (166, 186, 1), (172, 250, 1), (138, 276, 1), (102, 250, 1)); f('D', (142, 204), (166, 194, 1), (172, 250, 1), (142, 270, 1))
-    f('A', (6, 313, 1), (18, 268), (56, 240), (100, 226, 1), (134, 286, 1), (178, 228, 1), (222, 246), (250, 274), (258, 313, 1)); f('a', (6, 313, 1), (18, 268), (56, 240), (74, 235, 1), (62, 276), (70, 313, 1)); f('j', (214, 243), (250, 274), (258, 313, 1), (242, 313, 1), (236, 280))
-    f('a', (178, 228, 1), (190, 233, 1), (170, 280), (150, 313, 1), (118, 313, 1), (134, 286, 1))
-    f('p', (100, 226, 1), (108, 220, 1), (138, 276, 1), (170, 221, 1), (179, 228, 1), (142, 300, 1), (130, 292, 1)); f('P', (138, 276, 1), (170, 221, 1), (175, 225, 1), (141, 288, 1))      # forro rosa do decote
-    f('a', (40, 246), (92, 214, 1), (112, 222, 1), (150, 313, 1), (30, 313, 1)); f('A', (62, 246), (94, 220, 1), (108, 226, 1), (136, 313, 1), (74, 313, 1), (58, 280)); f('j', (94, 216, 1), (112, 221, 1), (153, 313, 1), (142, 313, 1), (106, 232, 1))      # aba larga cruzada so de um lado
-    for p0, p1, p2, w in (((60, 313), (72, 280), (102, 250), 2.6), ((74, 286), (66, 268), (74, 254), 1.8), ((88, 264), (102, 272), (112, 290), 1.8)):
-        c = bez(p0, p1, p2, 12); f('q', *([(x - w, y) for x, y in c] + [(x + w, y + w) for x, y in c[::-1]]))
-    flor_(102, 248, 13); flor_(73, 254, 9); flor_(113, 292, 10); pet(86, 292, .6, 6); pet(122, 268, 2, 5)                             # galho bordado
-    pet(222, 292, -.7, 8, 'q', 'p'); pet(204, 268, .5, 6, 'q', 'p'); pet(236, 268, 1.2, 5, 'q', 'p')
-    f('y', (133, 290), (142, 281), (151, 290), (142, 299)); f('Y', (137, 289), (142, 284), (146, 289), (142, 293))                     # fecho
-    # rosto: queixo fino, meia sombra
-    f('h', (76, 70), (138, 30), (200, 70), (202, 128), (190, 156, 1), (86, 156, 1), (74, 128)); f('d', (80, 128, 1), (72, 134), (76, 158), (88, 164, 1)); f('D', (194, 128, 1), (203, 134), (199, 158), (187, 164, 1))
-    f('d', (82, 100), (94, 74), (182, 74), (194, 100), (191, 148), (174, 182), (144, 208, 1), (132, 208, 1), (102, 182), (85, 148)); f('D', (138, 76), (182, 76), (193, 100), (190, 148), (173, 181), (144, 206, 1), (138, 207, 1), (130, 180), (146, 152), (134, 120)); f('e', (178, 90, 1), (191, 108), (188, 148, 1), (180, 126))
-    for s_ in (-1, 1):                                                         # olhos de anime: palpebra reta e pesada, iris grande
-        X = lambda v: 138 + s_ * v
-        f('w', (X(13), 143, 1), (X(20), 135, 1), (X(47), 129, 1), (X(45), 146), (X(34), 153), (X(20), 150)); f('R', (X(21), 134, 1), (X(38), 131, 1), (X(39), 145), (X(31), 152), (X(23), 147)); f('r', (X(23), 140), (X(37), 139), (X(37), 146), (X(31), 151), (X(24), 146)); f('n', (X(28), 134, 1), (X(33), 133, 1), (X(33), 145), (X(30), 147), (X(28), 145)); f('w', (X(24), 136), (X(27), 135), (X(27), 139), (X(24), 139)); f('o', (X(33), 147), (X(36), 144), (X(35), 148))
-        f('n', (X(10), 144, 1), (X(17), 134, 1), (X(34), 128), (X(54), 121, 1), (X(47), 132, 1), (X(34), 134), (X(20), 138, 1)); f('n', (X(24), 153, 1), (X(34), 155), (X(45), 147, 1), (X(34), 153))
-        f('h' if s_ < 0 else 'H', (X(8), 129, 1), (X(14), 122, 1), (X(52), 108, 1), (X(48), 115, 1), (X(16), 129, 1))                    # sobrancelha baixa
-    f('d', (142, 148, 1), (147, 168, 1), (138, 173, 1), (132, 168, 1)); f('n', (134, 170, 1), (143, 170, 1), (139, 172, 1)); f('n', (125, 187, 1), (140, 185), (154, 188, 1), (140, 188)); f('d', (133, 194, 1), (147, 194, 1), (140, 197))
-    pet(180, 164, 1.9, 7)                                                      # marca de petala num lado so
-    # cabelo de cima: repicado para cima e franja em pontas
-    for a, b, c, w in (((92, 66), (62, 40), (44, 44), 15), ((106, 54), (84, 22), (62, 12), 16), ((124, 48), (114, 14), (104, 0), 16), ((146, 48), (154, 14), (156, 0), 16), ((166, 54), (190, 20), (204, 8), 16), ((182, 66), (216, 38), (232, 40), 15)): mecha(a, b, c, w, False, a[0] > 130)
-    f('h', (74, 104, 1), (72, 72), (98, 42), (138, 32), (178, 42), (204, 72), (202, 106, 1), (184, 84), (138, 74), (92, 84)); f('H', (138, 34), (178, 42), (204, 72), (202, 104, 1), (184, 82), (140, 70), (124, 50, 1))
-    for a, b, c, w, k in (((84, 70), (66, 120), (78, 188), 9, 1), ((100, 62), (84, 96), (98, 126), 10, 0), ((122, 56), (106, 92), (124, 122), 11, 0), ((146, 56), (136, 88), (150, 116), 11, 0), ((168, 60), (172, 92), (184, 120), 10, 0), ((192, 72), (212, 120), (200, 186), 9, 1)): mecha(a, b, c, w, k, a[0] > 110)
-    flor_(78, 98, 15)
-    for x, y, a, r in ((22, 74, .4, 11), (250, 58, 2.2, 12), (18, 226, 1.2, 9), (258, 232, 2.8, 9), (238, 14, .9, 8)): pet(x, y, a, r)
-    t.fim('guardiao')
+    """busto em 135x157 com pixel dobrado: mago jovem e serio, cabelo branco jogado para tras, manto preto e a energia rosa e amarela na mao"""
+    q = Tela(135, 157); L = '1A1428'; PE = ('4A2430', '80452F', 'B4703F', 'DB9A5C'); CA = ('8C88B8', 'D2D4EC', 'FFFFFF'); RO = ('1C1829', '332E48', '5D5680'); RS = ('A8326C', 'F06AA8', 'FFC4DC'); OU = ('A85E18', 'F2A92A', 'FFE98A')
+    def linha(p, w=1.2, h=L): q.pinta(q.mascara(fita(p, .4, .4, w)), h)
+    def peca(p, tons, luz=2, sombra=3, dentro=None):                       # forma com contorno proprio
+        m = q.mascara(p); g = m.copy()
+        for d in range(0, 360, 30): g |= desloca(m, round(9 * math.sin(math.radians(d))), round(9 * math.cos(math.radians(d))))
+        q.pinta(g, L); return q.forma(p, tons, luz, sombra, dentro=dentro)
+    def mecha(a, b, c, w):
+        """mecha pontuda: tres fios que nascem juntos e abrem na ponta, com um risco de sombra entre eles"""
+        dx, dy = c[0] - a[0], c[1] - a[1]; l = math.hypot(dx, dy); nx, ny = -dy / l, dx / l; P = lambda p, n, u=0: (p[0] + nx * n + dx * u, p[1] + ny * n + dy * u)
+        for n, corta, g in ((-.34, -.2, .62), (.36, -.3, .58), (0, 0, .8)): peca(fita([P(a, n * w * .55), P(b, n * w * .8), P(c, n * w * 1.25, corta)], w * g, .3, w * g * .66), CA, w * .1, w * .24)
+        for n in (-.16, .16): linha([P(a, n * w, .12), P(b, n * w * .9), P(c, n * w * .5, -.3)], 1.5, CA[0])
+    # cabelo de tras, jogado para a esquerda pelo vento
+    for a, b, c, w in (((52, 60), (28, 82), (8, 118), 17), ((48, 50), (22, 62), (0, 88), 18), ((50, 40), (24, 42), (3, 54), 18), ((56, 30), (34, 20), (14, 20), 17), ((90, 58), (104, 78), (104, 104), 13)): mecha(a, b, c, w)
+    # pescoco e manto preto
+    peca([(55, 88), (84, 88), (87, 122), (70, 134), (51, 122)], (PE[0], PE[1], PE[2]), 1, 0); q.pinta(q.mascara([(54, 88), (85, 88), (84, 103), (70, 113), (55, 104)]), PE[0])
+    corpo = peca(curva([(0, 158), (4, 136), (22, 122), (46, 114), (70, 150), (90, 114), (112, 122), (130, 136), (136, 158)]), RO, 3, 0)
+    q.pinta(corpo & q.mascara([(0, 158), (0, 130), (24, 118), (34, 158)]), RO[0]); [linha(p, 2, RO[0]) for p in (((104, 124), (98, 140), (100, 157)), ((118, 130), (112, 146), (113, 157)))]
+    peca([(46, 113), (53, 107), (72, 141), (67, 151)], RS, 1.4, 2); peca([(92, 113), (85, 106), (70, 137), (74, 151)], RS, 1.4, 2); peca([(38, 117), (47, 111), (73, 157), (50, 157)], RO, 1.6, 4); peca([(101, 117), (92, 111), (72, 157), (92, 157)], RO, 1.6, 3)
+    m = peca(gera_deuses.disco(72, 149, 5), OU, 1.2, 1.6); q.pinta(m & q.mascara(gera_deuses.disco(73, 148, 2)), RS[1])
+    # orelhas e rosto
+    peca(curva([(43, 66), (37, 65), (39, 77), (45, 82)]), (PE[0], PE[0], PE[1]), 1, 0); peca(curva([(96, 66), (101, 65), (100, 77), (94, 82)]), (PE[1], PE[2], PE[3]), 1, 2)
+    r = peca(curva([(42, 52), (56, 40), (84, 40), (97, 52), (96, 74), (88, 91), (73, 105), (67, 105), (52, 92), (43, 75)]), (None, PE[1], None), 0, 0)
+    q.pinta(r & q.mascara([(70, 36), (100, 36), (100, 80), (76, 108), (70, 100), (76, 88), (71, 74)]), PE[2])               # metade iluminada
+    q.pinta(r & q.mascara([(88, 74), (99, 66), (97, 80), (86, 94), (82, 90)]), PE[3]); q.pinta(r & q.mascara([(40, 36), (100, 36), (98, 58), (84, 55), (70, 61), (56, 56), (42, 63)]), PE[0])       # face acesa; sombra da franja
+    q.pinta(r & q.mascara([(40, 60), (47, 74), (55, 92), (66, 107), (50, 96), (38, 76)]), PE[0])
+    # olhos: iris grande acesa, palpebra pesada e sobrancelha baixa
+    for s in (-1, 1):
+        X = lambda v: 69.5 + s * v
+        q.pinta(q.mascara([(X(7), 72), (X(11), 67), (X(23), 65), (X(23.5), 72), (X(18), 77), (X(10), 76)]), 'F4ECF4' if s > 0 else 'C4B4D0')
+        q.pinta(q.mascara([(X(10.5), 66), (X(19.5), 65), (X(20), 73), (X(16), 77.5), (X(11.5), 76)]), '9E1022'); q.pinta(q.mascara([(X(11.6), 70), (X(19), 70), (X(18.6), 73.4), (X(15.6), 76.6), (X(12.4), 75)]), 'FF2A3C'); q.pinta(q.mascara([(X(13), 74), (X(17.6), 74), (X(15.6), 76.6)]), 'FF9A7A')
+        q.pinta(q.mascara([(X(14.2), 66), (X(16.6), 66), (X(16.6), 73), (X(14.2), 73)]), '2A0610'); q.pinta(q.mascara([(80.4 if s > 0 else 51.4, 67.4), (83.4 if s > 0 else 54.4, 67.4), (83.4 if s > 0 else 54.4, 70.4), (80.4 if s > 0 else 51.4, 70.4)]), 'FFFFFF')
+        q.pinta(q.mascara([(X(5), 72), (X(9), 66), (X(17), 63), (X(28), 59.5), (X(24.5), 66), (X(17), 66.6), (X(10), 69)]), L); linha([(X(12), 78), (X(17), 79), (X(22.5), 75)], 1.3, PE[0])
+        q.pinta(q.mascara([(X(4), 64.5), (X(7), 60), (X(26), 53), (X(25), 57), (X(8), 64)]), CA[2 if s > 0 else 0])
+    q.pinta(q.mascara([(70, 76), (74, 86), (69, 88.6), (66, 86)]), PE[0]); q.pinta(q.mascara([(72, 80), (74.4, 86), (72, 86)]), PE[3])
+    linha([(62, 95), (70, 93.6), (78, 95.6)], 2, L); q.pinta(q.mascara([(66, 98.4), (74, 98.4), (70, 100.4)]), PE[0])
+    # topo e franja
+    for a, b, c, w in (((62, 34), (50, 12), (38, 2), 19), ((74, 34), (72, 12), (66, 0), 19), ((86, 36), (94, 16), (96, 2), 18), ((92, 44), (110, 32), (122, 22), 17), ((94, 54), (110, 50), (120, 52), 14)): mecha(a, b, c, w)
+    peca(curva([(40, 56), (42, 38), (56, 24), (76, 21), (92, 30), (99, 44), (98, 56), (84, 44), (68, 42), (52, 46)]), CA, 3, 4)
+    for a, b, c, w in (((50, 36), (38, 56), (42, 84), 12), ((90, 36), (101, 54), (97, 82), 11), ((58, 32), (50, 48), (56, 64), 13), ((82, 32), (86, 46), (82, 60), 13), ((70, 30), (66, 48), (71, 68), 14)): mecha(a, b, c, w)
+    for (x, y) in ((40, 70), (98.6, 68)): peca([(x - 4, y - 2), (x + 4, y - 3), (x + 4, y + 2), (x - 4, y + 3)], OU, .8, 1)
+    # mao de energia: galaxia amarela cercada por fita de cometa
+    x, y = 112, 128
+    q.pinta(q.mascara(fita([(x - 26, y + 6), (x - 6, y + 17), (x + 20, y + 4), (x + 13, y - 17)], .6, 2, 7)), 'A0208C'); q.pinta(q.mascara(fita([(x - 24, y + 7), (x - 6, y + 16.4), (x + 19, y + 4), (x + 13, y - 15)], .4, 1.4, 4)), 'FF6CC0')
+    q.pinta(q.mascara(gera_deuses.disco(x, y, 13)), '4A1A3A')
+    for f, cor in ((1, 'B8501A'), (.72, 'FFB01F'), (.45, 'FFF0A8')):
+        for i in range(5): z = i * TAU / 5 + .3; q.pinta(q.mascara(fita([(x + d * f * math.cos(z + d * .075), y + d * f * math.sin(z + d * .075)) for d in (2, 7, 12, 17)], 8 * f, .6)), cor)
+    q.pinta(q.mascara(gera_deuses.estrela(x, y, 10, .4)), 'FFFFFF'); q.pinta(q.mascara(fita([(x - 20, y - 6), (x - 4, y - 14), (x + 13, y - 15)], .4, 2, 4)), 'FF6CC0')
+    q.pinta(q.mascara(gera_deuses.estrela(x + 13, y - 17, 7)), 'FFFFFF')
+    for x, y, a, r_ in ((12, 34, .5, 6), (122, 78, 2.2, 6), (16, 134, 1.1, 5), (114, 12, -.6, 5)):
+        g = lambda u, v: (x + r_ * (u * math.cos(a) - v * math.sin(a)), y + r_ * (u * math.sin(a) + v * math.cos(a))); peca([g(-1, 0), g(0, -.6), g(1, -.35), g(.7, 0), g(1, .35), g(0, .6)], RS, .8, 1.4)
+    i = q.reduz().limpa().contorno(L).imagem(); i.resize((270, 314), 0).crop((0, 0, 270, 313)).save(D / 'portrait.png')
 
 
 # ------------------------------------------------------------------ leque de galho
@@ -104,7 +143,7 @@ def leque(v=-1):
 # ------------------------------------------------------------------ golpes
 def astro(q, x, y, r, c, a=0.0):
     """estrela de quatro pontas, fina"""
-    if r < .5: return
+    if r < 2: return
     for k in range(4): z = a + k * TAU / 4; L = r * (1 if k % 2 == 0 else .7); poli(q, [(x + r * .2 * math.cos(z - 1.57), y + r * .2 * math.sin(z - 1.57)), (x + L * math.cos(z), y + L * math.sin(z)), (x + r * .2 * math.cos(z + 1.57), y + r * .2 * math.sin(z + 1.57))], c[1 + (r < 4)])
     ponto(q, x, y, max(.5, r * .24), c[3])
 
@@ -128,35 +167,36 @@ def rajada(c, v):
 
 
 def polen(o, c, v):
-    """galaxia de cinco bracos em forma de flor; gira e engole os graos de luz: puxa tudo para o meio"""
-    out = []; rnd = np.random.default_rng(5); gs = [(rnd.uniform(0, TAU / 5), rnd.uniform(0, 1)) for _ in range(7)]; est = [(rnd.uniform(0, TAU / 5), rnd.uniform(15, 44), rnd.uniform(1.6, 4)) for _ in range(5)]
-    n = 6 if v == 0 else 5; lr = np.log(np.maximum(RR, 2))
+    """galaxia: bracos inteiros que afinam na ponta, giram e engolem estrelas; puxa tudo para o meio"""
+    out = []; n = 6 if v == 0 else 5; e = lambda r, z: (r * math.cos(z), r * math.sin(z))
     for k in range(8):
-        q = novo(); t = k / 8; g = -t * TAU / n; fase = np.cos(n * (TH - g) + lr * 3.6 * n / 5); braco = np.clip(fase * .5 + .5, 0, 1) ** 1.7; queda = np.clip(1 - RR / 46, 0, 1)
-        tinta(q, np.where(RR < 46, braco * queda ** .55 * 1.05, 0), [o[0], o[1], o[1], o[2]], .12, .42)                          # poeira dos bracos
-        fio = np.clip(fase - .8, 0, 1) * 5 * queda ** .4; tinta(q, np.where((RR < 43) & (RR > 6), fio, 0), [o[1], o[2], o[3], o[3]], .25, .3)      # fio aceso em cada braco
-        fio2 = np.clip(np.cos(n * (TH - g) + lr * 3.6 * n / 5 + 1.5) - .9, 0, 1) * 10 * queda ** .5; tinta(q, np.where((RR < 40) & (RR > 14), fio2, 0), [c[0], c[1], c[1], c[2]], .35, .5)      # veio rosa entre eles
-        for j in range(n):
-            for a, d, m in est: z = a * 5 / n + g + j * TAU / n; astro(q, d * math.cos(z), d * math.sin(z), m * (.7 + .3 * math.sin(t * TAU + d)), o if d < 34 else c)
-            for a, f0 in gs[:4]: u = (t + f0) % 1; d = 46 * (1 - u) ** .8 + 4; z = a + g + j * TAU / n + u * 1.8; risco(q, (d + 5) * math.cos(z - .13), (d + 5) * math.sin(z - .13), d * math.cos(z), d * math.sin(z), 1.3, [o[1], o[2], o[3], o[3]])
-        flor_de_luz(q, 13 + math.sin(t * TAU), g + .3, o) if n == 5 else tinta(q, np.clip(1.2 - RR / 11, 0, 1), o, 0, .1)
-        astro(q, 0, 0, 9, o, .4); out.append(q)
+        q = tela(); t = k / 8; g = t * TAU / n
+        for cor, w, r1, dz in ((o[0], 13, 46, 0), (o[1], 9, 44, .03), (c[1], 3, 40, -.42), (o[2], 4.4, 38, .1), (o[3], 1.8, 30, .13)):       # do escuro para o claro
+            for j in range(n):
+                z = g + j * TAU / n + dz; p = [e(6 + (r1 - 6) * u, z - 2.1 * u ** .8) for u in (0, .2, .4, .6, .8, 1)]; q.pinta(q.mascara(fita(p, w, .5, w * .8)), cor)
+        for j in range(n):                                                      # uma estrela por braco cai para o centro
+            for f0, tam in ((0, 5), (.5, 3.6)): u = (t + f0) % 1; x, y = e(46 * (1 - u) + 8, g + j * TAU / n + .62 - 2.1 * (1 - u) ** .8); q.pinta(q.mascara(gera_deuses.estrela(x, y, tam * (.55 + .45 * math.sin(u * math.pi)))), o[3] if f0 else c[2])
+        R = 12.5 + math.sin(t * TAU) * .8
+        for r, cor in ((R + 1.6, o[0]), (R, o[1]), (R * .72, o[2])): q.pinta(q.mascara(gera_deuses.disco(0, 0, r)), cor)
+        q.pinta(q.mascara(gera_deuses.estrela(0, 0, 10.5, .4)), o[3]); out.append(solta(q))
     return out
 
 
 def chicote(c, v):
     """cometa: a cabeca dispara para a direita, duas fitas de energia se trancam atras dela e recolhem"""
-    out = []; dour = POLEN
+    out = []; dour = POLEN if v != 0 else SOL
     for k in range(8):
-        q = novo(); L = (.35, .78, 1, 1, .84, .6, .36, .15)[k]; amp = (13, 11, 8, 9, 11, 12, 10, 6)[k]; fase = k * 1.25; n = max(6, int(46 * L)); volta_ = k > 3
-        for j, (cor, w) in enumerate(((c, 4.6), (c, 3.4))):
-            pts = [(-46 + 86 * L * i / n, amp * (1 if j else -1) * math.sin(i / n * 7.5 * max(.5, L) + fase) * math.sin(min(1, i / n * 1.15) * math.pi * .92) ** .7) for i in range(n + 1)]
-            for i, ((x0, y0), (x1, y1)) in enumerate(zip(pts, pts[1:])): u = i / n; g = w * (.25 + .75 * u); risco(q, x0 - 1.5, y0, x1 + 1.5, y1, g, [cor[0], cor[0], cor[1], cor[1]])
-            for i, ((x0, y0), (x1, y1)) in enumerate(zip(pts, pts[1:])): u = i / n; risco(q, x0 - 1, y0, x1 + 1, y1, (.6 + 1.2 * u) * w / 4, [cor[2 + (u > .5)]] * 4)
-        x = min(38, pts[-1][0]); m = np.hypot((X - x) * np.where(X < x, .42, 1.15), Y); r_ = 9 if k < 6 else 6; tinta(q, np.clip(1.2 - m / r_, 0, 1), c, 0, .12); astro(q, x, 0, 11 if k in (2, 3) else 7, c if v != 2 else dour, k * .2)      # cabeca em gota
-        for i in range(9): u = ((i * .618 + k * .13) % 1); xx = -44 + 80 * L * u; yy = (13 + 3 * (i % 3)) * (1 if i % 2 else -1) * (.4 + .6 * u); (astro(q, xx, yy, 2 + i % 3, dour if i % 4 == 0 else c) if i % 3 else petala_sakura(q, xx, yy, i + k * .5, 5, c, math.cos(i + k)))
-        if v == 1: [risco(q, x - 16 - 6 * i, s_ * (6 + 5 * i), x + 3 - 5 * i, s_ * 3, 1.8, c) for i in range(2) for s_ in (1, -1)]
-        out.append(q)
+        q = tela(); L = (.35, .78, 1, 1, .84, .6, .36, .15)[k]; amp = (12, 10, 8, 9, 11, 12, 9, 5)[k]; fase = k * 1.25; x1 = -46 + 80 * L; fio = []
+        for j in (1, -1): fio.append([(-46 + 80 * L * i / 14, j * amp * math.sin(i / 14 * 6.6 * max(.5, L) + fase) * math.sin(min(1, i / 14 * 1.1) * math.pi * .92)) for i in range(15)])
+        for w, cor in ((7.4, 0), (4.4, 1), (1.9, 2)):
+            for p, par in zip(fio, (c, dour if v != 1 else c)): q.pinta(q.mascara(fita(p, .6, w)), c[0] if cor == 0 else par[cor])
+        gota = lambda r, d: curva([(x1 + r, 0), (x1 + r * .55, -r * .82), (x1 - r * .5, -r * .9), (x1 - r * d, 0), (x1 - r * .5, r * .9), (x1 + r * .55, r * .82)])
+        r = 11.5 if k < 6 else 8
+        for f, cor in ((1, 0), (.8, 1), (.52, 2)): q.pinta(q.mascara(gota(r * f, 2.4)), c[cor])
+        q.pinta(q.mascara(gera_deuses.estrela(x1, 0, 8.5 if k in (2, 3) else 6, .42)), 'FFFFFF')
+        for i in range(5): u = (i * .618 + k * .13) % 1; q.pinta(q.mascara(gera_deuses.estrela(-44 + 74 * L * u, (15 + i % 2 * 4) * (1 if i % 2 else -1) * (.4 + .6 * u), 3.4 + i % 2)), (dour if i % 2 else c)[2])
+        if v == 1: [q.pinta(q.mascara(fita([(x1 - 24, s_ * 15), (x1 - 10, s_ * 12), (x1 + 3, s_ * 3)], .5, 3)), c[2]) for s_ in (1, -1)]
+        out.append(solta(q))
     return out
 
 
@@ -194,15 +234,18 @@ def constelacao(c, o):
 
 
 def redemoinho(c, o):
-    """tornado de petalas visto de lado: aneis achatados que giram"""
+    """tornado visto de lado: aneis achatados, escuros atras e claros na frente, com o brilho correndo"""
     out = []
     for k in range(8):
-        q = novo(); t = k / 8
-        for i in range(9):
-            y = -38 + i * 9; w = 7 + i * 3.6; cx = 3.5 * math.sin(t * TAU + i * .7); e = np.abs(np.hypot((X - cx) / w, (Y - y) / (w * .3)) - 1); an = np.arctan2((Y - y) / .3, X - cx); g = (mod(an - t * TAU * 2 - i * .8) + math.pi) / TAU
-            tinta(q, np.where((e < .26) & (BAY < g * 1.5), (1 - e / .3) * (.4 + .7 * g), 0), c)
-        for i in range(15): u = (i * .618) % 1; z = t * TAU * (1 + i % 2) + i * 2.4; y = -38 + 76 * ((u + t) % 1); w = 9 + (y + 38) * .42; petala_sakura(q, w * math.cos(z), y + w * .28 * math.sin(z), z, 5.2, o if i % 5 == 0 else c, math.cos(z)) if i % 3 == 0 else astro(q, w * math.cos(z), y + w * .28 * math.sin(z), 3.6, o if i % 2 else c, z)
-        out.append(q)
+        q = tela(); t = k / 8; an = []
+        for i in range(6): an.append((3.5 * math.sin(t * TAU + i * .9), 38 - i * 14.5, 6 + i * 7.2))
+        arco = lambda i, a, b: [(an[i][0] + an[i][2] * math.cos(a + (b - a) * u / 8), an[i][1] + an[i][2] * .3 * math.sin(a + (b - a) * u / 8)) for u in range(9)]
+        for i in range(6): q.pinta(q.mascara(fita(arco(i, math.pi, TAU), 2, 2, 3 + i * .5)), c[0])
+        for i in range(6):
+            w = 3.4 + i * .9; q.pinta(q.mascara(fita(arco(i, -.25, math.pi + .25), 1, 1, w + 2)), c[0]); q.pinta(q.mascara(fita(arco(i, -.1, math.pi + .1), .6, .6, w)), c[1])
+            z = ((t * 2 + i * .23) % 1) * math.pi; q.pinta(q.mascara(fita(arco(i, max(0, z - .8), min(math.pi, z + .8)), .5, .5, w * .62)), c[2]); q.pinta(q.mascara(fita(arco(i, max(0, z - .35), min(math.pi, z + .35)), .5, .5, w * .4)), c[3])
+        for i in range(5): u = (i / 5 + t) % 1; z = t * TAU + i * 2.4; w = 8 + u * 36; q.pinta(q.mascara(gera_deuses.estrela(w * math.cos(z), 40 - 76 * u, 4.4)), (o if i % 2 else c)[2])
+        out.append(solta(q))
     return out
 
 
@@ -220,33 +263,25 @@ def explosao(c, o):
     return out
 
 
-def energia(q, t, larg, alt, c, forca, semente=0):
-    """chama de energia em volta do corpo, por tras dele; ciclo fechado em t"""
-    h = (Y + 17) / alt; w = larg * np.clip(1 - np.clip(h, 0, 2) ** 2.2 * .9, .05, 1) * (1 + .16 * np.sin(Y * .42 - t * TAU + semente) + .1 * np.sin(Y * .23 - 2 * t * TAU + X * .1))
-    v = np.where((h > 0) & (h < 1.05) & (np.hypot(X / 9, (Y + 2) / 14) > 1), np.clip(1 - np.abs(X) / np.maximum(w, .1), 0, 1), 0); m = novo(); tinta(m, np.where(v > 0, np.clip(1.05 - v * .8, 0, 1) * forca * np.clip(v * 7, 0, 1) * np.clip(1.25 - h, 0, 1), 0), c, .2, .55); p = m[..., 3] > 0; q[p] = m[p]
-
-
-def orbita(q, t, r, n, c, o, lado, tam):
-    """anel inclinado de poeira de estrelas e petalas de luz"""
-    for i in range(n * 4): z = i * TAU / (n * 4) + lado * t * TAU / n; x, y = r * math.cos(z), -11 + r * .33 * math.sin(z) + lado * x_(z, r); ponto(q, x, y, .5, c[1 + i % 2])
-    for i in range(n): z = i * TAU / n + lado * t * TAU / n; x, y = r * math.cos(z), -11 + r * .33 * math.sin(z) + lado * x_(z, r); astro(q, x, y, tam, o if i % 2 == 0 and n % 2 == 0 and False else c, z) if i % 2 else petala_sakura(q, x, y, z * lado, tam, c, .6)
-def x_(z, r): return r * .16 * math.cos(z)
-
-
-def aura_flora(c, o):
+def aura(c, o, larg, alt, estrelas, dupla):
+    """chamas em linguas inteiras subindo por tras do corpo, e estrelas em orbita"""
     out = []
     for k in range(8):
-        q = novo(); t = k / 8; energia(q, t, 21, 60, [c[0], c[1], c[1], c[2]], 1.5); energia(q, t, 15, 46, [o[1], o[1], o[2], o[3]], .95, 2)
-        orbita(q, t, 27, 8, c, o, 1, 4.6); orbita(q, t, 21, 6, o, c, -1, 3.8)
-        for i in range(8): u = (i * .618 + t) % 1; x = 18 * math.sin(i * 2.4 + u * 2); astro(q, x, -15 + 50 * u, 4 * math.sin(u * math.pi), o if i % 3 == 0 else c, u * 3)
-        out.append(q)
+        q = tela(); t = k / 8
+        def linguas(L, A, cor, f):
+            for i in range(5):
+                x = (i - 2) * L * .42; h = A * (1 - abs(i - 2) * .2) * (.86 + .14 * math.sin(t * TAU + i * 2.1 + f)); b_ = 2.6 * math.sin(t * TAU + i * 1.7 + f)
+                q.pinta(q.mascara(curva([(x - L * .32, 16), (x - L * .36, 16 - h * .35), (x + b_, 16 - h), (x + L * .36, 16 - h * .32), (x + L * .32, 16), (x, 19)])), cor)
+        linguas(larg, alt, c[0], 0); linguas(larg * .8, alt * .76, c[1], .5)
+        if dupla: linguas(larg * .62, alt * .52, o[1], 1.1); linguas(larg * .45, alt * .34, o[2], 1.6)
+        q.a[q.mascara([(10.5 * math.cos(a), 2 + 15 * math.sin(a)) for a in np.arange(0, TAU, .1)])] = 0      # o corpo fica livre
+        for i in range(estrelas): z = (i + t) * TAU / estrelas; x, y = larg * 1.15 * math.cos(z), 11 + larg * .34 * math.sin(z); q.pinta(q.mascara(gera_deuses.estrela(x, y, 4.6 if math.sin(z) > -.3 else 3)), (o if i % 2 else c)[2])
+        out.append(solta(q))
     return out
 
 
-def aura_calma(c, o):
-    out = []
-    for k in range(8): q = novo(); t = k / 8; energia(q, t, 14, 42, [c[0], c[1], c[1], c[2]], 1); orbita(q, t, 18, 4, c, o, 1, 3.2); [astro(q, 14 * math.sin(i * 2.4 + u * 2), -14 + 34 * u, 2.8 * math.sin(u * math.pi), o) for i in range(3) for u in [(i / 3 + t) % 1]]; out.append(q)
-    return out
+def aura_flora(c, o): return aura(c, o, 24, 58, 6, True)
+def aura_calma(c, o): return aura(c, o, 15, 34, 3, False)
 
 
 def caindo(c):
@@ -379,7 +414,7 @@ def icone_dash():
 def folha_dash():
     linhas = [vulto(), estouro(6, 30, FLOR, 9, 8), arranque(), pista(), [icone_dash()]]; s = np.zeros((N * len(linhas), N * 8, 4), np.uint8)
     for y, l in enumerate(linhas):
-        for x, q in enumerate(l): s[y * N:y * N + N, x * N:x * N + N] = q
+        for x, q in enumerate(l): s[y * N:y * N + N, x * N:x * N + N] = varre(q)
     Image.fromarray(s).save(D / 'hab.png', optimize=True)
 
 
@@ -388,5 +423,5 @@ if __name__ == '__main__':
     for v in range(-1, 3):
         g = Image.fromarray(leque(v)); g.crop(g.getbbox()).save(D / ('gun.png' if v < 0 else f'gun-{v}.png')); linhas = folha(v); s = np.zeros((N * len(linhas), N * 8, 4), np.uint8)
         for y, l in enumerate(linhas):
-            for x, q in enumerate(l): s[y * N:y * N + N, x * N:x * N + N] = q
+            for x, q in enumerate(l): s[y * N:y * N + N, x * N:x * N + N] = varre(q)
         Image.fromarray(s).save(D / ('fx.png' if v < 0 else f'fx-{v}.png'), optimize=True)
