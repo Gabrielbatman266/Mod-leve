@@ -18,6 +18,10 @@
 #include <string>
 #include <vector>
 
+#include "loader.h"
+#ifndef MOD_VERSION
+#define MOD_VERSION 1
+#endif
 #define LOG(...) __android_log_print(ANDROID_LOG_INFO, "ModLeve", __VA_ARGS__)
 
 extern "C" const unsigned char menu_dex[];
@@ -1520,6 +1524,8 @@ static bool bad(JNIEnv *e, const char *where) {
     return true;
 }
 
+static jint nBuild(JNIEnv *, jclass) { return MOD_VERSION; }
+
 static bool startMenu(JNIEnv *e) {
     jclass at = e->FindClass("android/app/ActivityThread");
     if (bad(e, "ActivityThread")) return false;
@@ -1566,6 +1572,7 @@ static bool startMenu(JNIEnv *e) {
         {"version", "()I", (void *)nVersion}, {"list", "(I)Ljava/lang/String;", (void *)nList},
         {"hero", "(Ljava/lang/String;)V", (void *)nHero},
         {"packs", "(Ljava/lang/String;)V", (void *)nPacks},
+        {"build", "()I", (void *)nBuild},
         {"status", "()Ljava/lang/String;", (void *)nStatus}, {"missing", "()Ljava/lang/String;", (void *)nMissing}};
     e->RegisterNatives(menu, nm, sizeof nm / sizeof *nm);
     if (bad(e, "RegisterNatives")) return false;
@@ -1575,6 +1582,9 @@ static bool startMenu(JNIEnv *e) {
 }
 
 static void *worker(void *) {
+    std::string dir = updateDir();
+    if (loadUpdate(dir, MOD_VERSION)) { LOG("versao %d passou a vez para a atualizacao", MOD_VERSION); return nullptr; }
+    LOG("versao %d", MOD_VERSION);
     void *h = nullptr;
     while (!(h = dlopen("libil2cpp.so", RTLD_NOW | RTLD_NOLOAD))) usleep(200000);
     bool ok = true;
@@ -1611,6 +1621,8 @@ static void *worker(void *) {
         sleep(1);
     }
     vm->DetachCurrentThread();
+    sleep(20);
+    if (readInt(dir + "/tries")) writeInt(dir + "/tries", 0);   // rodou bem: versao aprovada
     return nullptr;
 }
 

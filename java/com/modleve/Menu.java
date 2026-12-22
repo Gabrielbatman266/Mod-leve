@@ -50,6 +50,7 @@ public final class Menu extends FrameLayout {
     static native String missing();
     static native void hero(String cfg);
     static native void packs(String dir);
+    static native int build();
 
     static final int HEAL = 1, KILL = 2, LEVEL = 3, FORWARD = 4, POWERUP = 5, ALL = 6, GUN = 7, FUSION = 8, FUSE = 9, PACK = 10;
     static final int BG = 0xF2131019, RAIL = 0xFF1C1724, LINE = 0xFF3A3146, RED = 0xFFE5304B, CREAM = 0xFFF4E8D3, DIM = 0xFFA79DB3;
@@ -98,6 +99,7 @@ public final class Menu extends FrameLayout {
                 a.addContentView(m, new ViewGroup.LayoutParams(-1, -1));
                 m.pushHero();
                 m.startPacks();
+                m.checkUpdate();
             }
         });
     }
@@ -128,7 +130,7 @@ public final class Menu extends FrameLayout {
 
         LinearLayout head = row();
         head.setPadding(px(14), 0, 0, 0);
-        TextView title = text("Mod Leve", 16, CREAM, true);
+        TextView title = text("Mod Leve " + build(), 16, CREAM, true);
         head.addView(title);
         info = text("", 12, DIM, false);
         info.setMaxLines(1);
@@ -435,6 +437,24 @@ public final class Menu extends FrameLayout {
             creator.addView(r);
         }
         note("Os poderes de botão disparam juntos no mesmo botão de habilidade. Muitos poderes ao mesmo tempo podem pesar no celular.");
+    }
+
+    void checkUpdate() {
+        final File dir = new File(getContext().getFilesDir(), "modleve-update");
+        final int game = gameVersion();
+        new Thread(new Runnable() { @Override public void run() {
+            final String m;
+            try { m = Updater.run(dir, build(), game); } catch (Exception e) { return; }      // sem internet: tenta na proxima vez
+            if (m != null) post(new Runnable() { @Override public void run() {
+                android.widget.Toast.makeText(getContext(), m, android.widget.Toast.LENGTH_LONG).show();
+            } });
+        } }).start();
+    }
+
+    @SuppressWarnings("deprecation")
+    int gameVersion() {
+        try { return getContext().getPackageManager().getPackageInfo(getContext().getPackageName(), 0).versionCode; }
+        catch (Exception e) { return 0; }
     }
 
     // ------------------------------------------------------------ pacotes baixados do GitHub

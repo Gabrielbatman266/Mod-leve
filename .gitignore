@@ -3,3 +3,4 @@ out/
 *.apk
 libil2cpp.so
 global-metadata.dat
+*.jks

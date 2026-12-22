@@ -41,6 +41,10 @@ Eles aparecem na tela de seleção do jogo, com retrato e efeitos próprios.
 
 A pasta `packs/` tem personagens com arma, efeitos e upgrades próprios, que o jogo baixa sozinho. Veja `packs/README.md` para criar outros.
 
+### Atualização automática
+
+Ao abrir o jogo, o mod procura versão nova em `update/`, confere a assinatura e baixa. Ela entra na próxima vez que o jogo abrir. Se fechar 3 vezes seguidas, o mod volta sozinho para a versão do APK. Para publicar, use `tools/publica.sh`.
+
 ## Se der problema
 
 - O jogo fecha ao abrir: teste o APK original reassinado, sem o mod. Se também fechar, é a proteção do APK.
