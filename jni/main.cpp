@@ -6,12 +6,15 @@
 #include <pthread.h>
 #include <unistd.h>
 #include <android/log.h>
+#include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <map>
 #include <mutex>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -43,6 +46,8 @@ struct Method { void *methodPointer; void *virtualMethodPointer; void *invoker; 
   X(const char *, il2cpp_class_get_name, (Klass)) \
   X(Field, il2cpp_class_get_field_from_name, (Klass, const char *)) \
   X(void, il2cpp_field_get_value, (Obj, Field, void *)) \
+  X(void, il2cpp_field_set_value, (Obj, Field, void *)) \
+  X(Obj, il2cpp_object_new, (Klass)) \
   X(void, il2cpp_field_static_get_value, (Field, void *)) \
   X(void, il2cpp_runtime_class_init, (Klass)) \
   X(void *, il2cpp_class_get_type, (Klass)) \
@@ -66,6 +71,7 @@ API(X)
 // ---------------------------------------------------------------- classes, metodos e campos
 #define CS "Assembly-CSharp.dll"
 #define UC "UnityEngine.CoreModule.dll"
+#define UA "UnityEngine.AnimationModule.dll"
 #define UJ "UnityEngine.AndroidJNIModule.dll"
 
 #define CLASSES(C) \
@@ -94,12 +100,19 @@ API(X)
   C(Time, UC, "UnityEngine", "Time") \
   C(GameObject, UC, "UnityEngine", "GameObject") \
   C(Transform, UC, "UnityEngine", "Transform") \
+  C(Component, UC, "UnityEngine", "Component") \
+  C(Behaviour, UC, "UnityEngine", "Behaviour") \
+  C(SpriteRenderer, UC, "UnityEngine", "SpriteRenderer") \
+  C(Animator, UA, "UnityEngine", "Animator") \
+  C(Shooter, CS, "flanne", "Shooter") \
+  C(PointAtMouse, CS, "flanne", "PointAtMouse") \
+  C(ObjectPooler, CS, "flanne", "ObjectPooler") \
   C(AndroidJNI, UJ, "UnityEngine", "AndroidJNI")
 #define C(v, img, ns, n) static Klass k##v;
 CLASSES(C)
 #undef C
 
-// F(classe, metodo, n. de parametros, tipo do 1o parametro ou "")
+// F(classe, metodo, n. de parametros, tipos dos primeiros parametros ou "")
 #define METHODS(F) \
   F(GameController, Update, 0, "") \
   F(PlayerController, ApplyPowerup, 1, "Powerup") \
@@ -141,8 +154,21 @@ CLASSES(C)
   F(GameObject, FindGameObjectWithTag, 1, "String") \
   F(GameObject, get_transform, 0, "") \
   F(Transform, set_localScale, 1, "Vector3") \
+  F(UObject, Instantiate, 1, "Object") \
+  F(UObject, Instantiate, 3, "Object,Transform") \
+  F(GameObject, SetActive, 1, "Boolean") \
+  F(GameObject, GetComponentsInChildren, 2, "Type") \
+  F(Transform, get_root, 0, "") \
+  F(Transform, SetParent, 2, "Transform") \
+  F(Transform, set_localPosition, 1, "Vector3") \
+  F(Component, get_gameObject, 0, "") \
+  F(Component, get_transform, 0, "") \
+  F(Behaviour, set_enabled, 1, "Boolean") \
+  F(SpriteRenderer, set_color, 1, "Color") \
+  F(Animator, set_runtimeAnimatorController, 1, "RuntimeAnimatorController") \
+  F(ObjectPooler, AddObject, 5, "String,GameObject") \
   F(AndroidJNI, GetJavaVM, 0, "")
-#define F(K, M, n, t) static Method *m##K##_##M;
+#define F(K, M, n, t) static Method *m##K##_##M##n;
 METHODS(F)
 #undef F
 
@@ -159,7 +185,12 @@ METHODS(F)
   D(PowerupGenerator, powerupTreePoolProfile) D(PowerupGenerator, profile) \
   D(PowerupGenerator, devilDealProfile) D(PowerupGenerator, characterPool) \
   D(PowerupPoolProfile, powerupPool) D(PowerupTreePoolProfile, powerupPoolProfile) \
-  D(GameTimer, SharedInstance)
+  D(GameTimer, SharedInstance) D(ObjectPooler, SharedInstance) \
+  D(PlayerController, playerAnimator) D(GunEvolution, gunData) D(Gun, _shotTimer) \
+  D(CharacterData, animController) D(CharacterData, passivePrefab) D(CharacterData, exclusivePowerups) \
+  D(GunData, model) D(GunData, gunshotSFX) D(GunData, damage) D(GunData, shotCooldown) D(GunData, maxAmmo) \
+  D(GunData, reloadDuration) D(GunData, numOfProjectiles) D(GunData, spread) D(GunData, knockback) \
+  D(GunData, projectileSpeed) D(GunData, bounce) D(GunData, piercing) D(GunData, bullet) D(GunData, isSummonGun)
 #define D(K, M) static Field f##K##_##M;
 FIELDS(D)
 #undef D
@@ -170,8 +201,15 @@ static Method *findMethod(Klass k, const char *name, uint32_t argc, const char *
     void *it = nullptr;
     while (Method *m = il2cpp_class_get_methods(k, &it)) {
         if (strcmp(il2cpp_method_get_name(m), name) || il2cpp_method_get_param_count(m) != argc) continue;
-        if (argc && *p0 && strcmp(il2cpp_class_get_name(il2cpp_class_from_type(il2cpp_method_get_param(m, 0))), p0)) continue;
-        return m;
+        bool same = true;
+        const char *q = p0;
+        for (uint32_t i = 0; i < argc && *q && same; i++) {        // compara a lista "Tipo1,Tipo2"
+            const char *t = il2cpp_class_get_name(il2cpp_class_from_type(il2cpp_method_get_param(m, i)));
+            size_t n = strcspn(q, ",");
+            same = strlen(t) == n && !strncmp(t, q, n);
+            q += n + (q[n] == ',');
+        }
+        if (same) return m;
     }
     return nullptr;
 }
@@ -191,7 +229,7 @@ static void resolveAll() {
 #define C(v, img, ns, n) if (void *i = image(img)) k##v = il2cpp_class_from_name(i, ns, n); if (!k##v) miss(n);
     CLASSES(C)
 #undef C
-#define F(K, M, n, t) if (k##K) m##K##_##M = findMethod(k##K, #M, n, t); if (!m##K##_##M) miss(#K "." #M);
+#define F(K, M, n, t) if (k##K) m##K##_##M##n = findMethod(k##K, #M, n, t); if (!m##K##_##M##n) miss(#K "." #M);
     METHODS(F)
 #undef F
 #define D(K, M) if (k##K) f##K##_##M = il2cpp_class_get_field_from_name(k##K, #M); if (!f##K##_##M) miss(#K "." #M);
@@ -219,6 +257,8 @@ template <class T> static T get(Obj o, Field f) {
     if (o && f) il2cpp_field_get_value(o, f, &v);
     return v;
 }
+template <class T> static void put(Obj o, Field f, T v) { if (o && f) il2cpp_field_set_value(o, f, &v); }
+static void putRef(Obj o, Field f, Obj v) { if (o && f) il2cpp_field_set_value(o, f, v); }   // referencia: vai direto
 template <class T> static T getStatic(Klass k, Field f) {
     T v{};
     if (k && f) { il2cpp_runtime_class_init(k); il2cpp_field_static_get_value(f, &v); }
@@ -250,7 +290,7 @@ static Obj typeOf(Klass k) { return k ? il2cpp_type_get_object(il2cpp_class_get_
 // ---------------------------------------------------------------- estado vindo do menu
 enum { STATS = 23, V_XP = 23, V_SPEED = 24, V_COUNT = 25 };       // 0..22 = StatType do jogo
 enum { T_GOD, T_AMMO, T_ONEHIT, T_FREEZE, T_COUNT };
-enum { A_HEAL = 1, A_KILL, A_LEVEL, A_FORWARD, A_POWERUP, A_ALL, A_GUN, A_EVO };
+enum { A_HEAL = 1, A_KILL, A_LEVEL, A_FORWARD, A_POWERUP, A_ALL, A_GUN, A_FUSION, A_FUSE };
 enum { CAT_TREE, CAT_HERO, CAT_DEVIL, CAT_OTHER };
 enum { S_FIRE = 0, S_AMMO = 2, S_DAMAGE = 3, S_PROJ = 6, S_BOUNCE = 13, S_PIERCE = 14, S_MAXHP = 15, S_SIZE = 16, S_PICKUP = 17, S_VISION = 18 };
 
@@ -259,7 +299,9 @@ static std::atomic<bool> gTog[T_COUNT];
 struct Action { int id, arg; };
 static std::mutex gMx;
 static std::vector<Action> gQueue;
-static std::u16string gList[3], gStatus;
+static std::u16string gList[4], gStatus;
+static std::string gHeroCfg;               // "aparencia|cor|arma|poder,poder"
+static std::atomic<bool> gHeroDirty{false};
 static std::atomic<int> gVersion{0};
 static std::atomic<int64_t> gBeat{0};
 
@@ -267,29 +309,41 @@ static bool isFlat(int s) { return s == S_AMMO || s == S_PROJ || s == S_BOUNCE |
 static int64_t nowMs() { timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1000LL + t.tv_nsec / 1000000; }
 
 // ---------------------------------------------------------------- estado da partida (so na thread do jogo)
-struct Entry { uintptr_t h; int cat; bool repeat; int count; std::u16string name, desc; };
+struct Entry { uintptr_t h; int cat; bool repeat; int count; std::u16string name, desc; std::string key; uintptr_t evo; };
 static uintptr_t gRun = 0;                 // referencia fraca ao StatsHolder da partida atual
 static float gMul[STATS + 1];              // quanto NOS somamos em cada estatistica (+1 = XP)
 static int gFlat[STATS];
 static bool gGodOn, gAmmoOn, gFreezeOn;
 static float gFrozenAt, gSpeedSet = 1;
-static std::vector<Entry> gPow, gGuns, gEvos;
-static Obj gEvoGun;
+static std::vector<Entry> gPow, gGuns, gHeroes;
 static int gLevelUps, gLevelWait, gFrame;
 static std::vector<int> gApply;
 
-static void freeList(std::vector<Entry> &v) { for (auto &e : v) il2cpp_gchandle_free(e.h); v.clear(); }
+static void freeList(std::vector<Entry> &v) { for (auto &e : v) { if (e.h) il2cpp_gchandle_free(e.h); if (e.evo) il2cpp_gchandle_free(e.evo); } v.clear(); }
 
 static std::u16string clean(std::u16string s) {
     for (auto &c : s) if (c == u'\t' || c == u'\n' || c == u'\r') c = u' ';
     return s;
 }
-static std::u16string num(long v) { std::string s = std::to_string(v); return std::u16string(s.begin(), s.end()); }
+static std::u16string wide(const std::string &s) { return std::u16string(s.begin(), s.end()); }   // so ASCII
+static std::u16string num(long v) { return wide(std::to_string(v)); }
+static std::string asset(Obj o) {
+    std::string r;
+    for (char16_t c : str(call(mUObject_get_name0, o))) r += c < 128 && c > 31 && c != '|' && c != ',' ? (char)c : '_';
+    return r;
+}
+static bool isClone(const std::string &n) { return n.find("(Clone)") != std::string::npos; }
+static std::vector<Obj> allOf(Klass k) {   // tudo desse tipo que o jogo carregou, menos copias feitas na partida
+    void *a[] = {typeOf(k)};
+    std::vector<Obj> r;
+    for (Obj o : arr(call(mResources_FindObjectsOfTypeAll1, nullptr, a))) if (!isClone(asset(o))) r.push_back(o);
+    return r;
+}
 
 static void publish(int which, const std::vector<Entry> &v) {
     std::u16string s;
     for (size_t i = 0; i < v.size(); i++)
-        s += num(i) + u"\t" + num(v[i].cat) + u"\t" + num(v[i].count) + u"\t" + num(v[i].repeat) + u"\t" + v[i].name + u"\t" + v[i].desc + u"\n";
+        s += num(i) + u"\t" + num(v[i].cat) + u"\t" + num(v[i].count) + u"\t" + num(v[i].repeat) + u"\t" + v[i].name + u"\t" + v[i].desc + u"\t" + wide(v[i].key) + u"\n";
     { std::lock_guard<std::mutex> l(gMx); gList[which] = s; }
     gVersion++;
 }
@@ -304,48 +358,83 @@ static std::u16string powerupDesc(Obj p) {
     return u"";
 }
 
-static void buildPowerups(Obj gen) {
+static void buildPowerups(Obj gen, const std::vector<Obj> &extra) {   // extra: exclusivos dos poderes ligados
+    std::map<Obj, int> old;
+    if (gFrame > 60) for (auto &e : gPow) if (e.count) old[il2cpp_gchandle_get_target(e.h)] = e.count;
     freeList(gPow);
+    std::set<std::u16string> seen;
     auto pool = [](Obj prof) { return list(get<Obj>(prof, fPowerupPoolProfile_powerupPool)); };
     auto tree = pool(get<Obj>(gen, fPowerupGenerator_profile));
     for (Obj o : pool(get<Obj>(get<Obj>(gen, fPowerupGenerator_powerupTreePoolProfile), fPowerupTreePoolProfile_powerupPoolProfile)))
         if (!has(tree, o)) tree.push_back(o);
     auto hero = list(get<Obj>(gen, fPowerupGenerator_characterPool));
+    for (Obj o : extra) if (!has(hero, o) && !has(tree, o)) hero.push_back(o);
     auto devil = pool(get<Obj>(gen, fPowerupGenerator_devilDealProfile));
-    auto taken = list(call(mPowerupGenerator_GetTakenPowerups, gen));
+    auto taken = list(call(mPowerupGenerator_GetTakenPowerups0, gen));
     auto add = [&](const std::vector<Obj> &v, int cat) {
         for (Obj p : v) {
-            Entry e;
-            e.name = clean(str(call(mPowerup_get_nameString, p)));
+            Entry e{};
+            e.name = clean(str(call(mPowerup_get_nameString0, p)));
             if (e.name.empty()) {
                 if (cat == CAT_OTHER) continue;
-                e.name = clean(str(call(mUObject_get_name, p)));
+                e.name = clean(str(call(mUObject_get_name0, p)));
             }
             e.desc = clean(powerupDesc(p));
+            if (!seen.insert(e.name + u"\t" + e.desc).second) continue;   // texto identico: repetido
             e.cat = cat;
             e.repeat = get<uint8_t>(p, fPowerup_isRepeatable);
-            e.count = has(taken, p);
+            e.count = old.count(p) ? old[p] : has(taken, p);
             e.h = il2cpp_gchandle_new(p, false);
             gPow.push_back(e);
         }
     };
     add(tree, CAT_TREE); add(hero, CAT_HERO); add(devil, CAT_DEVIL);
     std::vector<Obj> rest;
-    void *a[] = {typeOf(kPowerup)};
-    for (Obj p : arr(call(mResources_FindObjectsOfTypeAll, nullptr, a)))
+    for (Obj p : allOf(kPowerup))
         if (!has(tree, p) && !has(hero, p) && !has(devil, p)) rest.push_back(p);
     add(rest, CAT_OTHER);
     publish(0, gPow);
 }
 
+// ---------------------------------------------------------------- armas
+enum { GUN_BASE, GUN_EVO, GUN_SECRET };
+static std::string gGunKey;                        // arma escolhida pelo menu ("" = a do jogo)
+static std::set<std::string> gEquipped;            // evolucoes cujos efeitos ja foram ligados nesta partida
+
+static Entry *gunByKey(const std::string &k) { for (auto &e : gGuns) if (e.key == k) return &e; return nullptr; }
+
 static void buildGuns() {
     freeList(gGuns);
-    void *a[] = {typeOf(kGunData)};
-    for (Obj g : arr(call(mResources_FindObjectsOfTypeAll, nullptr, a))) {
+    // o jogo nao da nome proprio as armas evoluidas (todas viram "Revolver"): o nome vem da evolucao
+    std::map<Obj, Obj> evo;
+    for (Obj v : allOf(kGunEvolution)) if (Obj g = get<Obj>(v, fGunEvolution_gunData)) evo.emplace(g, v);
+    auto guns = allOf(kGunData);
+    auto base = [&](Obj g) {                       // arma de onde a evolucao vem
+        for (Obj b : guns) if (!evo.count(b))
+            for (Obj v : list(get<Obj>(b, fGunData_gunEvolutions))) if (get<Obj>(v, fGunEvolution_gunData) == g) return clean(str(call(mBaseStaticData_get_nameString0, b)));
+        return std::u16string();
+    };
+    for (Obj g : guns) {
         Entry e{};
-        e.name = clean(str(call(mBaseStaticData_get_nameString, g)));
-        if (e.name.empty()) continue;
-        e.desc = clean(str(call(mBaseStaticData_get_description, g)));
+        e.key = asset(g);
+        if (gunByKey(e.key)) continue;
+        auto it = evo.find(g);
+        if (it != evo.end()) {
+            e.cat = GUN_EVO;
+            e.name = clean(str(call(mGunEvolution_get_nameString0, it->second)));
+            e.desc = clean(str(call(mGunEvolution_get_description0, it->second)));
+            std::u16string b = base(g);
+            if (!b.empty()) e.desc = b + u": " + e.desc;
+            e.evo = il2cpp_gchandle_new(it->second, false);
+        } else if (e.key.rfind("ComingSoon", 0) == 0) {
+            e.cat = GUN_SECRET;
+            e.name = u"Besta Proibida";
+            e.desc = u"Arma escondida nos arquivos do jogo: 99 flechas por tiro, 99 de dano.";
+        } else {
+            e.name = clean(str(call(mBaseStaticData_get_nameString0, g)));
+            e.desc = clean(str(call(mBaseStaticData_get_description0, g)));
+        }
+        if (e.name.empty()) e.name = wide(e.key);
         e.repeat = true;
         e.h = il2cpp_gchandle_new(g, false);
         gGuns.push_back(e);
@@ -353,16 +442,292 @@ static void buildGuns() {
     publish(1, gGuns);
 }
 
-static void buildEvos(Obj gunData) {
-    freeList(gEvos);
-    for (Obj v : list(get<Obj>(gunData, fGunData_gunEvolutions))) {
-        Entry e{};
-        e.name = clean(str(call(mGunEvolution_get_nameString, v)));
-        e.desc = clean(str(call(mGunEvolution_get_description, v)));
-        e.h = il2cpp_gchandle_new(v, false);
-        gEvos.push_back(e);
+// Fusoes prontas. a e b sao os modelos que aparecem na mao; as balas se alternam a cada tiro.
+struct Fusion {
+    const char16_t *name, *desc;
+    const char *a, *b, *bullets;                   // bullets: nomes separados por virgula
+    float cd; int ammo; float reload; int shots; float spread, power; int bounce, pierce;
+};
+static const Fusion kFusions[] = {
+    {u"Trovão Meteórico", u"Alterna meteoros em chamas e flechas que chamam raios.", "ThunderCallerGun", "MeteorGun", "MeteorGun,ThunderCallerGun", .3f, 16, 1.3f, 1, 12, 1.3f, 0, 1},
+    {u"Espingarda do Dragão", u"Duas espingardas que cospem chumbo e bolas de fogo.", "DualWieldGun", "MeteorGun", "DualWieldGun,MeteorGun", .3f, 10, 1.2f, 4, 50, 1.1f, 0, 1},
+    {u"Vendaval de Lâminas", u"Espada do vento e facas cortantes que atravessam tudo.", "SwordOfWindGun", "WindKnifeGun", "SwordOfWindGun,WindKnifeGun", .22f, 18, 1, 3, 40, 1, 0, 4},
+    {u"Nevasca", u"Granizo e virotes de vento em rajadas muito rápidas.", "HailShotGun", "FlashMagGun", "HailShotGun,WindBoltGun", .16f, 40, 1.5f, 1, 14, 1, 1, 1},
+    {u"Morcegos do Inferno", u"Morcegos em chamas que perseguem inimigos, com balas explosivas.", "HellfireGun", "FireyPayloadGun", "HellfireGun,FireyPayloadGun,VampiricGun", .25f, 24, 1.4f, 2, 60, 1, 1, 0},
+    {u"Arco do Apocalipse", u"Flechas-bomba, napalm e granadas de fragmentação.", "BombArrowGun", "NapalmGun", "BombArrowGun,NapalmGun,ClusterBombGun", .4f, 12, 1.6f, 1, 10, 1, 0, 0},
+    {u"Besta Quântica", u"Virotes que reaparecem do outro lado da tela e balas que ricocheteiam.", "TrickshotGun", "QuantumBoltGun", "QuantumBoltGun,TrickshotGun", .22f, 14, 1, 1, 8, 1.4f, 5, 2},
+    {u"Ceifadora Sombria", u"Espada da morte seguida de morcegos das sombras.", "SwordOfDeathGun", "ShadowBatGun", "SwordOfDeathGun,ShadowBatGun", .24f, 16, 1, 2, 35, 1.2f, 0, 3},
+    {u"Metralhadora de Espadas", u"Uma chuva de lâminas de luz.", "SwordOfLightGun", "FlashMagGun", "SwordOfLightGun", .1f, 50, 1.8f, 1, 18, 1, 0, 2},
+    {u"Jardim Encantado", u"Esporos e flechas mágicas que voltam para você.", "ArrowCallerGun", "JetStreamGun", "JetStreamGun,ArrowCallerGun", .18f, 24, 1, 2, 20, 1.1f, 0, 2},
+    {u"Canhão de Raios", u"Tiros de canhão e flechas de raio que atravessam e ricocheteiam.", "ThunderCallerGun", "ChargeCannonData", "ChargeCannonData,ThunderCallerGun", .2f, 20, 1.2f, 1, 6, 1.5f, 3, 4},
+    {u"Caos Total", u"Sorteio sem fim: meteoro, raio, bomba, morcego, virote quântico e espada.", "ThunderCallerGun", "ClusterBombGun", "MeteorGun,ThunderCallerGun,ClusterBombGun,HellfireGun,QuantumBoltGun,SwordData", .2f, 40, 1.5f, 2, 25, 1.3f, 1, 2},
+};
+static const int FUSIONS = sizeof kFusions / sizeof *kFusions;
+
+struct Bullet { uintptr_t go, sfx; float dmg, speed, kb; int bounce, pierce; };
+struct Fused { uintptr_t data; std::u16string name; std::vector<Bullet> bullets; };
+static std::map<std::string, Fused> gFused;        // fusoes ja montadas nesta partida
+static size_t gBulletAt;
+static float gLastTimer;
+static uintptr_t gHolder;                          // objeto desligado que guarda os modelos fundidos
+
+static std::vector<std::string> split(const std::string &s, char c) {
+    std::vector<std::string> r;
+    for (size_t i = 0; i <= s.size();) { size_t j = s.find(c, i); if (j == std::string::npos) j = s.size(); r.push_back(s.substr(i, j - i)); i = j + 1; }
+    return r;
+}
+static void setActive(Obj go, bool on) { uint8_t v = on; void *a[] = {&v}; if (go) call(mGameObject_SetActive1, go, a); }
+static Obj cloneUnder(Obj go, Obj parent) { uint8_t w = 0; void *a[] = {go, parent, &w}; return call(mUObject_Instantiate3, nullptr, a); }
+static std::vector<Obj> parts(Obj go, Klass k) { uint8_t inactive = 1; void *a[] = {typeOf(k), &inactive}; return arr(call(mGameObject_GetComponentsInChildren2, go, a)); }
+
+static Obj holder() {
+    Obj h = gHolder ? il2cpp_gchandle_get_target(gHolder) : nullptr;
+    if (h) return h;
+    static Method *ctor = findMethod(kGameObject, ".ctor", 1, "String");
+    if (!ctor) return nullptr;
+    h = il2cpp_object_new(kGameObject);
+    callO(ctor, h, il2cpp_string_new("ModLeve"));
+    setActive(h, false);
+    gHolder = il2cpp_gchandle_new(h, false);
+    return h;
+}
+
+// Junta os dois modelos num so. Fica dentro do objeto desligado, entao nada roda ate o jogo criar a arma.
+static Obj fuseModels(Obj ga, Obj gb) {
+    Obj h = holder();
+    if (!h) return nullptr;
+    Obj a = cloneUnder(get<Obj>(ga, fGunData_model), call(mGameObject_get_transform0, h));
+    if (!a) return nullptr;
+    Obj b = cloneUnder(get<Obj>(gb, fGunData_model), call(mGameObject_get_transform0, a));
+    if (!b) return a;
+    // quem mira e o modelo de fora; o de dentro so acompanha
+    for (Obj c : parts(b, kPointAtMouse)) { uint8_t off = 0; void *v[] = {&off}; call(mBehaviour_set_enabled1, c, v); }
+    float pos[3] = {-.04f, .13f, 0};
+    void *v[] = {pos};
+    call(mTransform_set_localPosition1, call(mGameObject_get_transform0, b), v);
+    // tiros que carregam ou saem em sequencia (besta, canhao, facas) nao combinam com o tiro normal: sobra o normal
+    auto sb = parts(b, kShooter), all = parts(a, kShooter);
+    auto plain = [](Obj s) { return il2cpp_object_get_class(s) == kShooter; };
+    bool anyPlain = false;
+    for (Obj s : all) anyPlain |= plain(s);
+    for (Obj s : all) if (anyPlain ? !plain(s) : has(sb, s)) setActive(call(mComponent_get_gameObject0, s), false);
+    return a;
+}
+
+static Fused *buildFused(const std::string &key) {
+    auto f = gFused.find(key);
+    if (f != gFused.end()) return &f->second;
+    Entry *a = nullptr, *b = nullptr;
+    std::vector<Entry *> src;
+    Fusion d{};
+    std::u16string name;
+    if (key[0] == 'F') {
+        int i = atoi(key.c_str() + 1);
+        if (i < 0 || i >= FUSIONS) return nullptr;
+        d = kFusions[i];
+        name = d.name;
+        a = gunByKey(d.a); b = gunByKey(d.b);
+        for (auto &n : split(d.bullets, ',')) if (Entry *e = gunByKey(n)) src.push_back(e);
+    } else {
+        auto n = split(key.substr(1), '+');
+        if (n.size() != 2) return nullptr;
+        a = gunByKey(n[0]); b = gunByKey(n[1]);
+        if (!a || !b) return nullptr;
+        src = {a, b};
+        name = a->name + u" + " + b->name;
+        Obj x = il2cpp_gchandle_get_target(a->h), y = il2cpp_gchandle_get_target(b->h);
+        auto avg = [&](Field q) { return (get<float>(x, q) + get<float>(y, q)) / 2; };
+        auto top = [&](Field q) { return std::max(get<int32_t>(x, q), get<int32_t>(y, q)); };
+        float sx = get<float>(x, fGunData_spread), sy = get<float>(y, fGunData_spread);
+        d.cd = fminf(.5f, fmaxf(.1f, avg(fGunData_shotCooldown)));
+        d.ammo = std::min(60, std::max(10, get<int32_t>(x, fGunData_maxAmmo) + get<int32_t>(y, fGunData_maxAmmo)));
+        d.reload = avg(fGunData_reloadDuration);
+        d.shots = std::min(12, top(fGunData_numOfProjectiles));
+        d.spread = fabsf(sx) > fabsf(sy) ? sx : sy;
+        d.power = 1.2f;
     }
-    publish(2, gEvos);
+    if (!a || !b || src.empty()) return nullptr;
+    Obj ga = il2cpp_gchandle_get_target(a->h), gb = il2cpp_gchandle_get_target(b->h);
+    Obj pool = getStatic<Obj>(kObjectPooler, fObjectPooler_SharedInstance);
+    Obj model = fuseModels(ga, gb);
+    if (!model || !pool) return nullptr;
+    void *ca[] = {ga};
+    Obj data = call(mUObject_Instantiate1, nullptr, ca);
+    if (!data) return nullptr;
+    Fused r;
+    r.name = name;
+    r.data = il2cpp_gchandle_new(data, false);
+    for (Entry *e : src) {
+        Obj g = il2cpp_gchandle_get_target(e->h), go = get<Obj>(g, fGunData_bullet), sfx = get<Obj>(g, fGunData_gunshotSFX);
+        if (!go) continue;
+        float slow = fminf(3, fmaxf(1, d.cd / fmaxf(.05f, get<float>(g, fGunData_shotCooldown))));   // compensa armas de tiro rapido
+        r.bullets.push_back({il2cpp_gchandle_new(go, false), sfx ? il2cpp_gchandle_new(sfx, false) : 0,
+            fminf(60, get<float>(g, fGunData_damage)) * slow * d.power, get<float>(g, fGunData_projectileSpeed), get<float>(g, fGunData_knockback),
+            std::max(d.bounce, get<int32_t>(g, fGunData_bounce)), std::max(d.pierce, get<int32_t>(g, fGunData_piercing))});
+        int32_t vis = -1, max = 99999, init = 0;
+        void *pa[] = {call(mUObject_get_name0, go), go, &vis, &max, &init};
+        call(mObjectPooler_AddObject5, pool, pa);
+    }
+    if (r.bullets.empty()) return nullptr;
+    putRef(data, fGunData_model, model);
+    put<float>(data, fGunData_shotCooldown, d.cd);
+    put<int32_t>(data, fGunData_maxAmmo, d.ammo);
+    put<float>(data, fGunData_reloadDuration, d.reload);
+    put<int32_t>(data, fGunData_numOfProjectiles, d.shots);
+    put<float>(data, fGunData_spread, d.spread);
+    put<uint8_t>(data, fGunData_isSummonGun, 0);
+    return &(gFused[key] = r);
+}
+
+static void loadBullet(Obj data, const Bullet &b) {
+    putRef(data, fGunData_bullet, il2cpp_gchandle_get_target(b.go));
+    if (b.sfx) putRef(data, fGunData_gunshotSFX, il2cpp_gchandle_get_target(b.sfx));
+    put<float>(data, fGunData_damage, b.dmg);
+    put<float>(data, fGunData_projectileSpeed, b.speed);
+    put<float>(data, fGunData_knockback, b.kb);
+    put<int32_t>(data, fGunData_bounce, b.bounce);
+    put<int32_t>(data, fGunData_piercing, b.pierce);
+}
+
+// o contador do jogo so diminui; quando sobe, saiu um tiro: hora da proxima bala
+static void rotateBullets(Obj gun, Obj data) {
+    float t = get<float>(gun, fGun__shotTimer);
+    bool shot = t > gLastTimer + .0001f;
+    gLastTimer = t;
+    if (!shot) return;
+    auto f = gFused.find(gGunKey);
+    if (f == gFused.end() || f->second.bullets.size() < 2 || il2cpp_gchandle_get_target(f->second.data) != data) return;
+    loadBullet(data, f->second.bullets[++gBulletAt % f->second.bullets.size()]);
+}
+
+static std::u16string gunName(Obj data) {
+    for (auto &f : gFused) if (il2cpp_gchandle_get_target(f.second.data) == data) return f.second.name;
+    for (auto &e : gGuns) if (il2cpp_gchandle_get_target(e.h) == data) return e.name;
+    return clean(str(call(mBaseStaticData_get_nameString0, data)));
+}
+
+static std::string gunKey(Obj data) {
+    for (auto &f : gFused) if (il2cpp_gchandle_get_target(f.second.data) == data) return f.first;
+    for (auto &e : gGuns) if (il2cpp_gchandle_get_target(e.h) == data) return e.key;
+    return "";
+}
+
+static void useGun(Obj player, Obj gun, Obj ammo, Entry &e) {
+    Obj evo = e.evo ? il2cpp_gchandle_get_target(e.evo) : nullptr, perks = get<Obj>(player, fPlayerController_playerPerks);
+    if (evo && perks && gEquipped.insert(e.key).second) callO(mPlayerPerks_Equip1, perks, evo);   // arma + efeitos da evolucao
+    else callO(mGun_LoadGun1, gun, il2cpp_gchandle_get_target(e.h));
+    call(mAmmo_Reload0, ammo);
+    gGunKey = e.key;
+}
+
+static void useKey(Obj player, Obj gun, Obj ammo, const std::string &key) {
+    if (key.empty()) return;
+    if (Entry *e = gunByKey(key)) return useGun(player, gun, ammo, *e);
+    if (key[0] != 'F' && key[0] != 'L') return;
+    Fused *f = buildFused(key);
+    if (!f) { LOG("fusao falhou: %s", key.c_str()); return; }
+    Obj data = il2cpp_gchandle_get_target(f->data);
+    gBulletAt = 0;
+    loadBullet(data, f->bullets[0]);
+    callO(mGun_LoadGun1, gun, data);
+    call(mAmmo_Reload0, ammo);
+    gGunKey = key;
+}
+
+// ---------------------------------------------------------------- heroi criado pelo jogador
+static std::map<std::string, uintptr_t> gPowers;   // poderes extras presos no heroi
+static std::string gLook, gTint, gHeroGun;
+
+static void buildHeroes(Obj current) {
+    freeList(gHeroes);
+    for (Obj c : allOf(kCharacterData)) {
+        Entry e{};
+        e.key = asset(c);
+        if (e.key.rfind("ComingSoon", 0) == 0) continue;
+        bool dup = false;
+        for (auto &x : gHeroes) dup |= x.key == e.key;
+        if (dup) continue;
+        e.name = clean(str(call(mBaseStaticData_get_nameString0, c)));
+        if (e.name.empty()) e.name = wide(e.key);
+        e.desc = clean(str(call(mBaseStaticData_get_description0, c)));
+        e.cat = get<Obj>(c, fCharacterData_passivePrefab) ? 1 : 0;       // 1 = tem poder para emprestar
+        e.count = c == current;
+        e.h = il2cpp_gchandle_new(c, false);
+        gHeroes.push_back(e);
+    }
+    publish(3, gHeroes);
+}
+
+static void keepTint(Obj player) {
+    if (gTint.size() != 6) return;
+    long c = strtol(gTint.c_str(), nullptr, 16);
+    float v[4] = {(c >> 16 & 255) / 255.f, (c >> 8 & 255) / 255.f, (c & 255) / 255.f, 1};
+    void *a[] = {v};
+    if (Obj s = get<Obj>(player, fPlayerController_playerSprite)) call(mSpriteRenderer_set_color1, s, a);
+}
+
+static void applyHero(Obj player, Obj gen, Obj gun, Obj ammo, Obj current) {
+    std::string cfg;
+    { std::lock_guard<std::mutex> l(gMx); cfg = gHeroCfg; }
+    auto f = split(cfg, '|');
+    f.resize(4);
+    if (f[0] != gLook) {
+        Obj c = current;
+        for (auto &e : gHeroes) if (e.key == f[0]) c = il2cpp_gchandle_get_target(e.h);
+        if (Obj an = get<Obj>(player, fPlayerController_playerAnimator)) callO(mAnimator_set_runtimeAnimatorController1, an, get<Obj>(c, fCharacterData_animController));
+        gLook = f[0];
+    }
+    if (f[1] != gTint) {
+        gTint = f[1].empty() ? "FFFFFF" : f[1];
+        keepTint(player);
+        gTint = f[1];
+    }
+    std::set<std::string> want;
+    for (auto &k : split(f[3], ',')) if (!k.empty()) want.insert(k);
+    std::vector<Obj> extra;
+    for (auto &e : gHeroes) {
+        Obj c = il2cpp_gchandle_get_target(e.h);
+        bool on = want.count(e.key) && c != current;                     // o poder do proprio heroi ja vem ligado
+        auto it = gPowers.find(e.key);
+        if (it != gPowers.end()) setActive(il2cpp_gchandle_get_target(it->second), on);
+        else if (Obj prefab = on ? get<Obj>(c, fCharacterData_passivePrefab) : nullptr) {
+            void *a[] = {prefab};
+            Obj go = call(mUObject_Instantiate1, nullptr, a);            // mesma sequencia que o jogo usa ao iniciar a partida
+            if (!go) continue;
+            Obj t = call(mGameObject_get_transform0, go), root = call(mTransform_get_root0, call(mComponent_get_transform0, player));
+            uint8_t stay = 0;
+            void *b[] = {root, &stay};
+            call(mTransform_SetParent2, t, b);
+            float zero[3] = {0, 0, 0};
+            void *z[] = {zero};
+            call(mTransform_set_localPosition1, t, z);
+            gPowers[e.key] = il2cpp_gchandle_new(go, false);
+        }
+        if (on) for (Obj p : list(get<Obj>(get<Obj>(c, fCharacterData_exclusivePowerups), fPowerupPoolProfile_powerupPool))) extra.push_back(p);
+    }
+    buildPowerups(gen, extra);
+    if (f[2] != gHeroGun) { gHeroGun = f[2]; if (f[2] != gGunKey) useKey(player, gun, ammo, f[2]); }
+}
+
+static void resetCustom() {                        // partida nova: a cena antiga ja foi destruida
+    for (auto &f : gFused) {
+        il2cpp_gchandle_free(f.second.data);
+        for (auto &b : f.second.bullets) { il2cpp_gchandle_free(b.go); if (b.sfx) il2cpp_gchandle_free(b.sfx); }
+    }
+    gFused.clear();
+    for (auto &p : gPowers) il2cpp_gchandle_free(p.second);
+    gPowers.clear();
+    if (gHolder) il2cpp_gchandle_free(gHolder);
+    gHolder = 0;
+    gEquipped.clear();
+    gGunKey.clear(); gLook.clear(); gTint.clear(); gHeroGun.clear();
+    gLastTimer = 0;
+}
+
+static void publishFusions() {
+    std::vector<Entry> v;
+    for (auto &f : kFusions) { Entry e{}; e.name = f.name; e.desc = f.desc; e.key = "F" + std::to_string(v.size()); v.push_back(e); }
+    publish(2, v);
 }
 
 // Soma apenas a diferenca necessaria para que (1+bonus) fique multiplicado por "want",
@@ -372,22 +737,22 @@ static bool tuneMul(Obj mod, float want, float &ours) {
     float cur = get<float>(mod, fStatMod__multiplierBonus);
     float d = want == 1 ? 0 : (1 + cur - ours) * (want - 1);
     if (fabsf(d - ours) <= 0.0005f * (1 + fabsf(d))) return false;
-    callF(mStatMod_AddMultiplierBonus, mod, d - ours);
+    callF(mStatMod_AddMultiplierBonus1, mod, d - ours);
     ours = d;
     return true;
 }
-static float modify(Obj mod, float base) { void *a[] = {&base}; return callV<float>(mStatMod_Modify, mod, base, a); }
+static float modify(Obj mod, float base) { void *a[] = {&base}; return callV<float>(mStatMod_Modify1, mod, base, a); }
 
 static void scaleObj(Obj go, float s) {
     if (!go) return;
     float v[3] = {s, s, s};
     void *a[] = {v};
-    call(mTransform_set_localScale, call(mGameObject_get_transform, go), a);
+    call(mTransform_set_localScale1, call(mGameObject_get_transform0, go), a);
 }
 
 static void setToggle(Obj toggle, bool want, bool &on) {
     if (!toggle || want == on) return;
-    call(want ? mBoolToggle_Flip : mBoolToggle_UnFlip, toggle);
+    call(want ? mBoolToggle_Flip0 : mBoolToggle_UnFlip0, toggle);
     on = want;
 }
 
@@ -396,10 +761,10 @@ static void applyPowerup(Obj player, Obj gen, int i) {
     Entry &e = gPow[i];
     Obj p = il2cpp_gchandle_get_target(e.h);
     if (!p) return;
-    callO(mPlayerController_ApplyPowerup, player, p);
-    if (e.cat == CAT_DEVIL) callO(mPowerupGenerator_RemoveFromDevilPool, gen, p);
-    else if (e.cat == CAT_HERO) callO(mPowerupGenerator_RemoveFromCharacterPool, gen, p);
-    else if (!e.repeat) { uint8_t rec = 1; void *a[] = {p, &rec}; call(mPowerupGenerator_RemoveFromPool, gen, a); }
+    callO(mPlayerController_ApplyPowerup1, player, p);
+    if (e.cat == CAT_DEVIL) callO(mPowerupGenerator_RemoveFromDevilPool1, gen, p);
+    else if (e.cat == CAT_HERO) callO(mPowerupGenerator_RemoveFromCharacterPool1, gen, p);
+    else if (!e.repeat) { uint8_t rec = 1; void *a[] = {p, &rec}; call(mPowerupGenerator_RemoveFromPool2, gen, a); }
     e.count++;
 }
 
@@ -412,7 +777,7 @@ static void tick(Obj gc) {
     Obj gun = get<Obj>(player, fPlayerController_gun);
     Obj ammo = get<Obj>(player, fPlayerController_ammo);
     Obj hero = get<Obj>(player, fPlayerController_loadedCharacter);
-    Obj gunData = gun ? call(mGun_get_gunData, gun) : nullptr;
+    Obj gunData = gun ? call(mGun_get_gunData0, gun) : nullptr;
     if (!stats || !gen || !health || !xp || !hero || !gunData) return;   // partida ainda carregando
 
     if (!gRun || il2cpp_gchandle_get_target(gRun) != stats) {             // partida nova
@@ -420,39 +785,45 @@ static void tick(Obj gc) {
         gRun = il2cpp_gchandle_new_weakref(stats, false);
         memset(gMul, 0, sizeof gMul); memset(gFlat, 0, sizeof gFlat);
         gGodOn = gAmmoOn = gFreezeOn = false;
-        gLevelUps = gLevelWait = gFrame = 0; gEvoGun = nullptr;
+        gLevelUps = gLevelWait = gFrame = 0;
+        resetCustom();
         gApply.clear();
         std::lock_guard<std::mutex> l(gMx);
         gQueue.clear();
     }
     gFrame++;
-    if (gFrame == 30) { buildPowerups(gen); buildGuns(); }                // espera os pools ficarem prontos
-    if (gFrame > 30 && gunData != gEvoGun) { gEvoGun = gunData; buildEvos(gunData); }
+    if (gFrame == 30) {                                                   // espera os pools ficarem prontos
+        buildGuns();
+        buildHeroes(hero);
+        buildPowerups(gen, {});
+        gHeroDirty = true;
+    }
+    if (gFrame > 35 && gHeroDirty.exchange(false)) applyHero(player, gen, gun, ammo, hero);
+    if (gFrame > 35 && gFrame % 20 == 0) keepTint(player);
+    rotateBullets(gun, gunData);
 
     // estatisticas
     for (int s = 0; s < STATS; s++) {
         float want = gVal[s];
         if (s == S_DAMAGE && gTog[T_ONEHIT]) want = 5000;
         if (want == (isFlat(s) ? 0 : 1) && gMul[s] == 0 && gFlat[s] == 0) continue;
-        Obj mod; { int32_t i = s; void *a[] = {&i}; mod = call(mStatsHolder_get_Item, stats, a); }
+        Obj mod; { int32_t i = s; void *a[] = {&i}; mod = call(mStatsHolder_get_Item1, stats, a); }
         if (!mod) continue;
         bool changed;
         if (isFlat(s)) {
             int d = (int)want - gFlat[s];
-            if ((changed = d != 0)) { callI(mStatMod_AddFlatBonus, mod, d); gFlat[s] += d; }
+            if ((changed = d != 0)) { callI(mStatMod_AddFlatBonus1, mod, d); gFlat[s] += d; }
         } else changed = tuneMul(mod, want, gMul[s]);
         if (!changed) continue;
         // estas quatro o jogo so aplica na hora em que o upgrade e pego
-        if (s == S_MAXHP) callI(mHealth_set_maxHP, health, (int)fmaxf(1, floorf(modify(mod, get<int32_t>(hero, fCharacterData_startHP)))));
+        if (s == S_MAXHP) callI(mHealth_set_maxHP1, health, (int)fmaxf(1, floorf(modify(mod, get<int32_t>(hero, fCharacterData_startHP)))));
         if (s == S_PICKUP || s == S_VISION)
-            scaleObj(call(mGameObject_FindGameObjectWithTag, nullptr, (void *[]){il2cpp_string_new(s == S_PICKUP ? "Pickupper" : "PlayerVision")}), modify(mod, 1));
+            scaleObj(call(mGameObject_FindGameObjectWithTag1, nullptr, (void *[]){il2cpp_string_new(s == S_PICKUP ? "Pickupper" : "PlayerVision")}), modify(mod, 1));
         if (s == S_SIZE) {
             Obj spr = get<Obj>(player, fPlayerController_playerSprite);
-            static Method *tr = nullptr;
-            if (spr && !tr) if (void *im = image(UC)) if (Klass c = il2cpp_class_from_name(im, "UnityEngine", "Component")) tr = findMethod(c, "get_transform", 0, "");
             float m = modify(mod, 1), v[3] = {m, m, m};
             void *a[] = {v};
-            if (Obj t = spr ? call(tr, spr) : nullptr) call(mTransform_set_localScale, t, a);
+            if (Obj t = spr ? call(mComponent_get_transform0, spr) : nullptr) call(mTransform_set_localScale1, t, a);
         }
     }
     tuneMul(get<Obj>(xp, fPlayerXP_xpMultiplier), gVal[V_XP], gMul[STATS]);
@@ -461,14 +832,14 @@ static void tick(Obj gc) {
 
     // relogio e velocidade (o jogo usa timeScale 0 quando pausa: ai nao mexemos)
     Obj timer = getStatic<Obj>(kGameTimer, fGameTimer_SharedInstance);
-    float now = timer ? callV<float>(mGameTimer_get_timer, timer, 0) : 0;
+    float now = timer ? callV<float>(mGameTimer_get_timer0, timer, 0) : 0;
     if (gTog[T_FREEZE] && timer) {
         if (!gFreezeOn) gFrozenAt = now;
-        else callF(mGameTimer_SetTimer, timer, gFrozenAt);
+        else callF(mGameTimer_SetTimer1, timer, gFrozenAt);
     }
     gFreezeOn = gTog[T_FREEZE];
-    float scale = callV<float>(mTime_get_timeScale, nullptr, 1), speed = gVal[V_SPEED];
-    if (scale != speed && (scale == 1 || scale == gSpeedSet)) { callF(mTime_set_timeScale, nullptr, speed); gSpeedSet = speed; }
+    float scale = callV<float>(mTime_get_timeScale0, nullptr, 1), speed = gVal[V_SPEED];
+    if (scale != speed && (scale == 1 || scale == gSpeedSet)) { callF(mTime_set_timeScale1, nullptr, speed); gSpeedSet = speed; }
     bool paused = scale == 0 || getStatic<uint8_t>(kPauseController, fPauseController_isPaused);
 
     // pedidos do menu
@@ -476,34 +847,32 @@ static void tick(Obj gc) {
     { std::lock_guard<std::mutex> l(gMx); q.swap(gQueue); }
     bool listChanged = false;
     for (Action &c : q) switch (c.id) {
-        case A_HEAL: callI(mHealth_Heal, health, callV<int32_t>(mHealth_get_maxHP, health, 1)); break;
+        case A_HEAL: callI(mHealth_Heal1, health, callV<int32_t>(mHealth_get_maxHP0, health, 1)); break;
         case A_KILL: {
             void *a[] = {typeOf(kHealth)};
-            for (Obj h : arr(call(mUObject_FindObjectsOfType, nullptr, a)))
-                if (h != health && !callV<uint8_t>(mHealth_get_IsPlayer, h, 1)) { uint8_t n = 1; void *b[] = {&n}; call(mHealth_AutoKill, h, b); }
+            for (Obj h : arr(call(mUObject_FindObjectsOfType1, nullptr, a)))
+                if (h != health && !callV<uint8_t>(mHealth_get_IsPlayer0, h, 1)) { uint8_t n = 1; void *b[] = {&n}; call(mHealth_AutoKill1, h, b); }
             break;
         }
         case A_LEVEL: gLevelUps += c.arg; break;
         case A_FORWARD:
-            if (timer) { callF(mGameTimer_FastForward, timer, c.arg); gFrozenAt += c.arg; }
+            if (timer) { callF(mGameTimer_FastForward1, timer, c.arg); gFrozenAt += c.arg; }
             break;
         case A_POWERUP: gApply.push_back(c.arg); break;
         case A_ALL:
             for (size_t i = 0; i < gPow.size(); i++) if (gPow[i].cat == c.arg && !gPow[i].count) gApply.push_back(i);
             break;
         case A_GUN:
-            if (c.arg >= 0 && c.arg < (int)gGuns.size()) if (Obj g = il2cpp_gchandle_get_target(gGuns[c.arg].h)) {
-                callO(mGun_LoadGun, gun, g);
-                call(mAmmo_Reload, ammo);
-            }
+            if (c.arg >= 0 && c.arg < (int)gGuns.size()) useGun(player, gun, ammo, gGuns[c.arg]);
             break;
-        case A_EVO:
-            if (c.arg >= 0 && c.arg < (int)gEvos.size()) if (Obj v = il2cpp_gchandle_get_target(gEvos[c.arg].h)) {
-                callO(mPlayerPerks_Equip, get<Obj>(player, fPlayerController_playerPerks), v);
-                gEvos[c.arg].count++;
-                publish(2, gEvos);
-            }
+        case A_FUSION:
+            if (c.arg >= 0 && c.arg < FUSIONS) useKey(player, gun, ammo, "F" + std::to_string(c.arg));
             break;
+        case A_FUSE: {
+            int a = c.arg / 1000, b = c.arg % 1000;
+            if (a >= 0 && a < (int)gGuns.size() && b < (int)gGuns.size()) useKey(player, gun, ammo, "L" + gGuns[a].key + "+" + gGuns[b].key);
+            break;
+        }
     }
     // um upgrade por frame, para nao engasgar celular fraco
     if (!gApply.empty()) {
@@ -516,11 +885,11 @@ static void tick(Obj gc) {
     // cada nivel abre a tela de escolha do jogo; o proximo so vem depois que ela fecha
     if (paused) gLevelWait = 45;
     else if (gLevelWait > 0) gLevelWait--;
-    else if (gLevelUps > 0) { gLevelUps--; gLevelWait = 45; void *a[] = {nullptr, nullptr}; call(mPlayerXP_GmLvUp, xp, a); }
+    else if (gLevelUps > 0) { gLevelUps--; gLevelWait = 45; void *a[] = {nullptr, nullptr}; call(mPlayerXP_GmLvUp2, xp, a); }
 
     if (gFrame % 15 == 0) {
-        std::u16string s = num(callV<int32_t>(mPlayerXP_get_level, xp, 0)) + u"\t" + num(callV<int32_t>(mHealth_get_HP, health, 0)) + u"\t" +
-            num(callV<int32_t>(mHealth_get_maxHP, health, 0)) + u"\t" + num((long)now) + u"\t" + clean(str(call(mBaseStaticData_get_nameString, gunData)));
+        std::u16string s = num(callV<int32_t>(mPlayerXP_get_level0, xp, 0)) + u"\t" + num(callV<int32_t>(mHealth_get_HP0, health, 0)) + u"\t" +
+            num(callV<int32_t>(mHealth_get_maxHP0, health, 0)) + u"\t" + num((long)now) + u"\t" + gunName(gunData) + u"\t" + wide(gunKey(gunData));
         std::lock_guard<std::mutex> l(gMx);
         gStatus = s;
     }
@@ -540,11 +909,17 @@ static void nSet(JNIEnv *, jclass, jint id, jfloat v) { if (id >= 0 && id < V_CO
 static void nToggle(JNIEnv *, jclass, jint id, jboolean on) { if (id >= 0 && id < T_COUNT) gTog[id] = on; }
 static void nAct(JNIEnv *, jclass, jint id, jint arg) { std::lock_guard<std::mutex> l(gMx); if (gQueue.size() < 200) gQueue.push_back({id, arg}); }
 static jint nVersion(JNIEnv *, jclass) { return gVersion; }
-static jstring nList(JNIEnv *e, jclass, jint w) { std::lock_guard<std::mutex> l(gMx); return toJ(e, w >= 0 && w < 3 ? gList[w] : u""); }
+static jstring nList(JNIEnv *e, jclass, jint w) { std::lock_guard<std::mutex> l(gMx); return toJ(e, w >= 0 && w < 4 ? gList[w] : u""); }
 static jstring nStatus(JNIEnv *e, jclass) {   // vazio = fora de partida
     if (nowMs() - gBeat > 1500) return e->NewStringUTF("");
     std::lock_guard<std::mutex> l(gMx);
     return toJ(e, gStatus);
+}
+static void nHero(JNIEnv *e, jclass, jstring js) {
+    const char *c = e->GetStringUTFChars(js, nullptr);
+    { std::lock_guard<std::mutex> l(gMx); gHeroCfg = c; }
+    e->ReleaseStringUTFChars(js, c);
+    gHeroDirty = true;
 }
 static jstring nMissing(JNIEnv *e, jclass) { return e->NewStringUTF(gMissing.c_str()); }
 
@@ -599,6 +974,7 @@ static bool startMenu(JNIEnv *e) {
     static const JNINativeMethod nm[] = {
         {"set", "(IF)V", (void *)nSet}, {"toggle", "(IZ)V", (void *)nToggle}, {"act", "(II)V", (void *)nAct},
         {"version", "()I", (void *)nVersion}, {"list", "(I)Ljava/lang/String;", (void *)nList},
+        {"hero", "(Ljava/lang/String;)V", (void *)nHero},
         {"status", "()Ljava/lang/String;", (void *)nStatus}, {"missing", "()Ljava/lang/String;", (void *)nMissing}};
     e->RegisterNatives(menu, nm, sizeof nm / sizeof *nm);
     if (bad(e, "RegisterNatives")) return false;
@@ -620,10 +996,11 @@ static void *worker(void *) {
 
     void *t = il2cpp_thread_attach(il2cpp_domain_get());
     resolveAll();
-    JavaVM *vm = (JavaVM *)callV<void *>(mAndroidJNI_GetJavaVM, nullptr, nullptr);
-    if (mGameController_Update) {
-        gOrigUpdate = (UpdateFn)mGameController_Update->methodPointer;
-        __atomic_store_n(&mGameController_Update->methodPointer, (void *)hookUpdate, __ATOMIC_RELEASE);
+    publishFusions();
+    JavaVM *vm = (JavaVM *)callV<void *>(mAndroidJNI_GetJavaVM0, nullptr, nullptr);
+    if (mGameController_Update0) {
+        gOrigUpdate = (UpdateFn)mGameController_Update0->methodPointer;
+        __atomic_store_n(&mGameController_Update0->methodPointer, (void *)hookUpdate, __ATOMIC_RELEASE);
     }
     il2cpp_thread_detach(t);
     LOG("pronto; faltando: [%s]", gMissing.c_str());

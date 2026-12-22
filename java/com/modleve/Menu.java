@@ -1,7 +1,10 @@
 package com.modleve;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Context;
+import android.content.DialogInterface;
+import android.content.SharedPreferences;
 import android.graphics.Typeface;
 import android.graphics.drawable.ClipDrawable;
 import android.graphics.drawable.Drawable;
@@ -14,6 +17,7 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.BaseAdapter;
+import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ListView;
@@ -22,8 +26,11 @@ import android.widget.SeekBar;
 import android.widget.TextView;
 
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Random;
+import java.util.Set;
 
 /** Menu flutuante do Mod Leve. Os numeros aqui sao os mesmos do main.cpp. */
 public final class Menu extends FrameLayout {
@@ -34,8 +41,9 @@ public final class Menu extends FrameLayout {
     static native String list(int which);
     static native String status();
     static native String missing();
+    static native void hero(String cfg);
 
-    static final int HEAL = 1, KILL = 2, LEVEL = 3, FORWARD = 4, POWERUP = 5, ALL = 6, GUN = 7, EVO = 8;
+    static final int HEAL = 1, KILL = 2, LEVEL = 3, FORWARD = 4, POWERUP = 5, ALL = 6, GUN = 7, FUSION = 8, FUSE = 9;
     static final int BG = 0xF2131019, RAIL = 0xFF1C1724, LINE = 0xFF3A3146, RED = 0xFFE5304B, CREAM = 0xFFF4E8D3, DIM = 0xFFA79DB3;
 
     static final float[] MUL = {.25f, .5f, .75f, 1, 1.25f, 1.5f, 2, 2.5f, 3, 4, 5, 7, 10, 15, 20};
@@ -47,7 +55,7 @@ public final class Menu extends FrameLayout {
     static final float[] AMMO = {0, 5, 10, 20, 30, 50, 100, 200};
     static final float[] HP = {0, 1, 2, 3, 4, 5, 6, 8, 10, 15, 20};
 
-    static final class Item { int id, cat, count; boolean repeat; String name, desc; }
+    static final class Item { int id, cat, count; boolean repeat; String name, desc, key; }
     static final class Slider { int id, normal; float[] vals; SeekBar bar; }
     static final class Switch { int id; boolean on; TextView box; }
 
@@ -55,12 +63,22 @@ public final class Menu extends FrameLayout {
     final LinearLayout panel;
     final TextView bubble, info;
     final FrameLayout page;
-    final View[] pages = new View[5];
-    final TextView[] tabs = new TextView[5];
+    final View[] pages = new View[6];
+    final TextView[] tabs = new TextView[6];
     final List<Slider> sliders = new ArrayList<>();
     final List<Switch> switches = new ArrayList<>();
     final TextView[] chips = new TextView[4];
     final Items powerups = new Items(POWERUP), guns = new Items(-1);
+    final TextView[] gunChips = new TextView[4];
+    TextView mixText, mixGo;
+    View mixBar;
+    int gunCat = 0;
+    Item mixA, mixB;
+    LinearLayout creator;
+    final Hero[] heroes = new Hero[3];
+    int active = -1;
+    String gunNow = "", gunNowName = "", heroRaw = "";
+    SharedPreferences prefs;
     TextView empty;
     int cat = 0, seen = -1;
     boolean inRun;
@@ -68,7 +86,9 @@ public final class Menu extends FrameLayout {
     public static void start(final Activity a) {
         a.runOnUiThread(new Runnable() {
             @Override public void run() {
-                a.addContentView(new Menu(a), new ViewGroup.LayoutParams(-1, -1));
+                Menu m = new Menu(a);
+                a.addContentView(m, new ViewGroup.LayoutParams(-1, -1));
+                m.pushHero();
             }
         });
     }
@@ -76,6 +96,10 @@ public final class Menu extends FrameLayout {
     Menu(Context c) {
         super(c);
         dp = getResources().getDisplayMetrics().density;
+        prefs = c.getSharedPreferences("modleve", 0);
+        for (int i = 0; i < 3; i++) heroes[i] = new Hero(i, prefs.getString("hero" + i, ""));
+        active = prefs.getInt("active", -1);
+        heroRaw = prefs.getString("heroes", "");
 
         bubble = text("MOD", 12, CREAM, true);
         bubble.setGravity(Gravity.CENTER);
@@ -114,7 +138,7 @@ public final class Menu extends FrameLayout {
         LinearLayout rail = new LinearLayout(c);
         rail.setOrientation(LinearLayout.VERTICAL);
         rail.setBackgroundColor(RAIL);
-        String[] names = {"Tiro", "Herói", "Upgrades", "Armas", "Partida"};
+        String[] names = {"Tiro", "Herói", "Criar herói", "Upgrades", "Armas", "Partida"};
         for (int i = 0; i < names.length; i++) {
             final int n = i;
             TextView t = tabs[i] = text(names[i], 13, DIM, true);
@@ -131,9 +155,10 @@ public final class Menu extends FrameLayout {
 
         pages[0] = shotPage();
         pages[1] = heroPage();
-        pages[2] = upgradePage();
-        pages[3] = gunPage();
-        pages[4] = runPage();
+        pages[2] = creatorPage();
+        pages[3] = upgradePage();
+        pages[4] = gunPage();
+        pages[5] = runPage();
         for (View p : pages) page.addView(p, new LayoutParams(-1, -1));
         show(0);
     }
@@ -175,18 +200,10 @@ public final class Menu extends FrameLayout {
     View upgradePage() {
         LinearLayout l = new LinearLayout(getContext());
         l.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout r = row();
-        r.setPadding(px(10), px(8), px(10), px(8));
-        String[] n = {"Comuns", "Do herói", "Pactos", "Outros"};
+        LinearLayout r = chipRow(chips, "Comuns", "Do herói", "Pactos", "Outros");
         for (int i = 0; i < 4; i++) {
             final int k = i;
-            TextView t = chips[i] = text(n[i], 12, CREAM, true);
-            t.setGravity(Gravity.CENTER);
-            t.setMaxLines(1);
-            t.setOnClickListener(new OnClickListener() { @Override public void onClick(View v) { cat = k; refreshLists(); } });
-            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, px(38), 1);
-            p.rightMargin = px(6);
-            r.addView(t, p);
+            chips[i].setOnClickListener(new OnClickListener() { @Override public void onClick(View v) { cat = k; refreshLists(); } });
         }
         TextView all = button("Pegar todos");
         all.setOnClickListener(new OnClickListener() { @Override public void onClick(View v) { act(ALL, cat); } });
@@ -202,7 +219,238 @@ public final class Menu extends FrameLayout {
         return l;
     }
 
-    View gunPage() { return listView(guns); }
+    LinearLayout chipRow(TextView[] to, String... names) {
+        LinearLayout r = row();
+        r.setPadding(px(10), px(8), px(4), px(8));
+        for (int i = 0; i < names.length; i++) {
+            to[i] = text(names[i], 12, CREAM, true);
+            to[i].setGravity(Gravity.CENTER);
+            to[i].setMaxLines(1);
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, px(38), 1);
+            p.rightMargin = px(6);
+            r.addView(to[i], p);
+        }
+        return r;
+    }
+
+    void mark(TextView t, boolean on) { t.setBackground(on ? box(RED, RED, 1) : box(0, LINE, 1)); }
+
+    // ------------------------------------------------------------ armas e fusoes
+    TextView gunEmpty;
+
+    View gunPage() {
+        LinearLayout l = new LinearLayout(getContext());
+        l.setOrientation(LinearLayout.VERTICAL);
+        l.addView(chipRow(gunChips, "Fundidas", "Criar fusão", "Armas", "Evoluções"));
+        for (int i = 0; i < 4; i++) {
+            final int k = i;
+            gunChips[i].setOnClickListener(new OnClickListener() { @Override public void onClick(View v) { gunCat = k; refreshLists(); } });
+        }
+        LinearLayout m = row();
+        m.setPadding(px(14), 0, px(10), px(8));
+        mixText = text("", 13, CREAM, true);
+        m.addView(mixText, new LinearLayout.LayoutParams(0, -2, 1));
+        mixGo = button("Fundir");
+        mixGo.setOnClickListener(new OnClickListener() { @Override public void onClick(View v) {
+            if (mixA != null && mixB != null) act(FUSE, mixA.id * 1000 + mixB.id);
+        } });
+        m.addView(mixGo, new LinearLayout.LayoutParams(px(84), px(40)));
+        mixBar = m;
+        l.addView(m);
+        drawMix();
+        FrameLayout f = new FrameLayout(getContext());
+        f.addView(listView(guns), new LayoutParams(-1, -1));
+        gunEmpty = text("Entre numa partida para ver as armas.", 13, DIM, false);
+        gunEmpty.setGravity(Gravity.CENTER);
+        f.addView(gunEmpty, new LayoutParams(-1, -1));
+        l.addView(f, new LinearLayout.LayoutParams(-1, 0, 1));
+        return l;
+    }
+
+    static boolean same(Item a, Item b) { return a != null && b != null && a.key.equals(b.key); }
+
+    void mix(Item it) {
+        if (same(mixA, it)) { mixA = mixB; mixB = null; }
+        else if (same(mixB, it)) mixB = null;
+        else if (mixA == null) mixA = it;
+        else mixB = it;
+        drawMix();
+        guns.notifyDataSetChanged();
+    }
+
+    void drawMix() {
+        mixText.setText(mixA == null ? "Escolha duas armas na lista" : mixB == null ? mixA.name + " + escolha a segunda" : mixA.name + " + " + mixB.name);
+        mixGo.setAlpha(mixB == null ? .4f : 1);
+    }
+
+    // ------------------------------------------------------------ criador de heroi
+    static final String[] TINTS = {"", "6FB7FF", "FF6B6B", "7CE38B", "C58BFF", "FFD35C", "6A6A80"};
+    static final String[] TINT_NAMES = {"Normal", "Gelo", "Fogo", "Veneno", "Magia", "Ouro", "Sombra"};
+
+    static final class Hero {
+        String name, look = "", tint = "", gun = "", gunName = "";
+        final Set<String> powers = new LinkedHashSet<>();
+        Hero(int n, String s) {
+            name = "Herói " + (n + 1);
+            String[] f = s.split("\t", -1);
+            if (f.length < 6) return;
+            name = f[0]; look = f[1]; tint = f[2]; gun = f[3]; gunName = f[4];
+            for (String p : f[5].split(",")) if (p.length() > 0) powers.add(p);
+        }
+        String save() { return name + "\t" + look + "\t" + tint + "\t" + gun + "\t" + gunName + "\t" + TextUtils.join(",", powers); }
+        String cfg() { return look + "|" + tint + "|" + gun + "|" + TextUtils.join(",", powers); }
+    }
+
+    void pushHero() { hero(active < 0 ? "|||" : heroes[active].cfg()); }
+
+    void heroChanged() {
+        SharedPreferences.Editor e = prefs.edit().putInt("active", active);
+        for (int i = 0; i < 3; i++) e.putString("hero" + i, heroes[i].save());
+        e.apply();
+        pushHero();
+        drawCreator();
+    }
+
+    View creatorPage() {
+        creator = column();
+        drawCreator();
+        return scroll(creator);
+    }
+
+    void drawCreator() {
+        creator.removeAllViews();
+        LinearLayout r = row();
+        for (int i = -1; i < 3; i++) {
+            final int k = i;
+            chip(r, i < 0 ? "Nenhum" : heroes[i].name, i == active, new Runnable() { @Override public void run() { active = k; heroChanged(); } });
+        }
+        creator.addView(r);
+        if (active < 0) { note("Escolha um dos três espaços para montar seu herói. Ele entra sozinho em toda partida."); return; }
+        List<Item> all = parse(heroRaw);
+        if (all.isEmpty()) { note("Entre numa partida uma vez para o jogo carregar os heróis."); return; }
+        final Hero h = heroes[active];
+
+        r = row();
+        TextView ren = button("Mudar nome"), rnd = button("Sortear"), clr = button("Limpar");
+        ren.setOnClickListener(new OnClickListener() { @Override public void onClick(View v) { rename(h); } });
+        final List<Item> pool = all;
+        rnd.setOnClickListener(new OnClickListener() { @Override public void onClick(View v) { shuffle(h, pool); } });
+        clr.setOnClickListener(new OnClickListener() { @Override public void onClick(View v) {
+            h.look = h.tint = h.gun = h.gunName = ""; h.powers.clear(); heroChanged();
+        } });
+        place(r, ren, true); place(r, rnd, true); place(r, clr, false);
+        creator.addView(r);
+
+        head("Aparência");
+        r = null;
+        for (int i = -1; i < all.size(); i++) {
+            if ((i + 1) % 4 == 0) { r = row(); creator.addView(r); }
+            final String key = i < 0 ? "" : all.get(i).key;
+            chip(r, i < 0 ? "Original" : all.get(i).name, h.look.equals(key), new Runnable() { @Override public void run() { h.look = key; heroChanged(); } });
+        }
+        for (int i = all.size() + 1; i % 4 != 0; i++) r.addView(new View(getContext()), new LinearLayout.LayoutParams(0, 1, 1));
+
+        head("Cor");
+        r = row();
+        for (int i = 0; i < TINTS.length; i++) {
+            final String t = TINTS[i];
+            TextView c = chip(r, TINT_NAMES[i], h.tint.equals(t), new Runnable() { @Override public void run() { h.tint = t; heroChanged(); } });
+            c.setTextSize(11);
+            if (t.length() > 0 && !h.tint.equals(t)) c.setTextColor(0xFF000000 | Integer.parseInt(t, 16));
+            if (i == 6 && !h.tint.equals(t)) c.setTextColor(DIM);
+        }
+        creator.addView(r);
+
+        head("Arma inicial");
+        r = row();
+        r.addView(text(h.gun.length() > 0 ? h.gunName : "A escolhida no jogo", 13, CREAM, false), new LinearLayout.LayoutParams(0, -2, 1));
+        TextView take = button("Usar arma atual"), drop = button("Tirar");
+        take.setAlpha(inRun && gunNow.length() > 0 ? 1 : .4f);
+        take.setOnClickListener(new OnClickListener() { @Override public void onClick(View v) {
+            if (inRun && gunNow.length() > 0) { h.gun = gunNow; h.gunName = gunNowName; heroChanged(); }
+        } });
+        drop.setOnClickListener(new OnClickListener() { @Override public void onClick(View v) { h.gun = h.gunName = ""; heroChanged(); } });
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, px(38));
+        p.rightMargin = px(6);
+        r.addView(take, p);
+        r.addView(drop, new LinearLayout.LayoutParams(-2, px(38)));
+        creator.addView(r);
+
+        head("Poderes: " + h.powers.size() + " ligados (escolha quantos quiser)");
+        for (final Item i : all) {
+            if (i.cat != 1) continue;
+            final boolean own = inRun && i.count > 0, on = own || h.powers.contains(i.key);
+            r = row();
+            r.setPadding(0, px(6), 0, px(6));
+            LinearLayout c = new LinearLayout(getContext());
+            c.setOrientation(LinearLayout.VERTICAL);
+            c.addView(text("Poder de " + i.name + (own ? " (herói desta partida)" : ""), 13, CREAM, true));
+            if (i.desc.length() > 0) c.addView(text(i.desc, 12, DIM, false));
+            r.addView(c, new LinearLayout.LayoutParams(0, -2, 1));
+            TextView b = text(on ? "Ligado" : "Desligado", 12, on ? CREAM : DIM, true);
+            b.setGravity(Gravity.CENTER);
+            mark(b, on);
+            p = new LinearLayout.LayoutParams(px(84), px(32));
+            p.leftMargin = px(10);
+            r.addView(b, p);
+            r.setOnClickListener(new OnClickListener() { @Override public void onClick(View v) {
+                if (!h.powers.remove(i.key)) h.powers.add(i.key);
+                heroChanged();
+            } });
+            creator.addView(r);
+        }
+        note("Os poderes de botão disparam juntos no mesmo botão de habilidade. Muitos poderes ao mesmo tempo podem pesar no celular.");
+    }
+
+    void rename(final Hero h) {
+        final EditText e = new EditText(getContext());
+        e.setText(h.name);
+        e.setMaxLines(1);
+        new AlertDialog.Builder(getContext(), android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Nome do herói").setView(e)
+            .setNegativeButton("Cancelar", null)
+            .setPositiveButton("Salvar", new DialogInterface.OnClickListener() { @Override public void onClick(DialogInterface d, int w) {
+                String n = e.getText().toString().replaceAll("\\s+", " ").trim();
+                if (n.length() > 0) { h.name = n.length() > 14 ? n.substring(0, 14).trim() : n; heroChanged(); }
+            } }).show();
+    }
+
+    void shuffle(Hero h, List<Item> all) {
+        Random x = new Random();
+        h.look = all.get(x.nextInt(all.size())).key;
+        h.tint = TINTS[x.nextInt(TINTS.length)];
+        h.powers.clear();
+        List<Item> p = new ArrayList<>();
+        for (Item i : all) if (i.cat == 1) p.add(i);
+        for (int n = 2 + x.nextInt(3); n > 0 && !p.isEmpty(); n--) h.powers.add(p.remove(x.nextInt(p.size())).key);
+        heroChanged();
+    }
+
+    void head(String s) {
+        TextView t = text(s, 12, 0xFFFF6B80, true);
+        t.setPadding(0, px(12), 0, px(4));
+        creator.addView(t);
+    }
+
+    void note(String s) {
+        TextView t = text(s, 12, DIM, false);
+        t.setPadding(0, px(10), 0, px(4));
+        creator.addView(t);
+    }
+
+    TextView chip(LinearLayout r, String s, boolean on, final Runnable go) {
+        TextView t = text(s, 12, CREAM, true);
+        t.setGravity(Gravity.CENTER);
+        t.setMaxLines(1);
+        t.setEllipsize(TextUtils.TruncateAt.END);
+        mark(t, on);
+        t.setOnClickListener(new OnClickListener() { @Override public void onClick(View v) { go.run(); } });
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, px(36), 1);
+        p.rightMargin = px(5);
+        p.topMargin = p.bottomMargin = px(3);
+        r.addView(t, p);
+        return t;
+    }
+
 
     View runPage() {
         LinearLayout l = column();
@@ -275,21 +523,32 @@ public final class Menu extends FrameLayout {
             String[] f = s.split("\t", -1);
             int t = Integer.parseInt(f[3]);
             info.setText(String.format(Locale.US, "Nível %s   Vida %s/%s   %d:%02d   %s", f[0], f[1], f[2], t / 60, t % 60, f[4]));
+            gunNowName = f[4];
+            gunNow = f[5];
         } else info.setText("Entre numa partida para usar");
         int v = version();
         if (v != seen || was != inRun) { seen = v; refreshLists(); }
     }
 
     void refreshLists() {
-        for (int i = 0; i < 4; i++) chips[i].setBackground(i == cat ? box(RED, RED, 1) : box(0, LINE, 1));
+        for (int i = 0; i < 4; i++) { mark(chips[i], i == cat); mark(gunChips[i], i == gunCat); }
         powerups.data.clear();
         guns.data.clear();
         if (inRun) {
             for (Item i : parse(0)) if (i.cat == cat) powerups.data.add(i);
-            List<Item> evo = parse(2), g = parse(1);
-            if (!evo.isEmpty()) { guns.data.add(header("Evoluções da arma atual")); for (Item i : evo) { i.cat = EVO; guns.data.add(i); } }
-            if (!g.isEmpty()) { guns.data.add(header("Trocar de arma")); for (Item i : g) { i.cat = GUN; guns.data.add(i); } }
+            if (gunCat == 0) for (Item i : parse(2)) { i.cat = FUSION; i.repeat = true; guns.data.add(i); }
+            else for (Item i : parse(1)) {
+                if (gunCat == 1) i.cat = FUSE;
+                else if ((i.cat == 1) == (gunCat == 3)) i.cat = GUN;
+                else continue;
+                guns.data.add(i);
+            }
+            String h = list(3);
+            if (h.length() > 0 && !h.equals(heroRaw)) { heroRaw = h; prefs.edit().putString("heroes", h).apply(); }
         }
+        mixBar.setVisibility(gunCat == 1 ? VISIBLE : GONE);
+        gunEmpty.setVisibility(guns.data.isEmpty() ? VISIBLE : GONE);
+        drawCreator();
         String miss = missing();
         empty.setText(!inRun ? "Entre numa partida para ver os upgrades." : miss.length() > 0 ? "Versão do jogo diferente da 6.9. Não encontrei: " + miss : "Nada nesta categoria.");
         empty.setVisibility(powerups.data.isEmpty() ? VISIBLE : GONE);
@@ -297,13 +556,13 @@ public final class Menu extends FrameLayout {
         guns.notifyDataSetChanged();
     }
 
-    static Item header(String s) { Item i = new Item(); i.id = -1; i.name = s; return i; }
+    static List<Item> parse(int which) { return parse(list(which)); }
 
-    static List<Item> parse(int which) {
+    static List<Item> parse(String raw) {
         List<Item> r = new ArrayList<>();
-        for (String l : list(which).split("\n")) {
+        for (String l : raw.split("\n")) {
             String[] f = l.split("\t", -1);
-            if (f.length < 6) continue;
+            if (f.length < 7) continue;
             Item i = new Item();
             i.id = Integer.parseInt(f[0]);
             i.cat = Integer.parseInt(f[1]);
@@ -311,6 +570,7 @@ public final class Menu extends FrameLayout {
             i.repeat = f[3].equals("1");
             i.name = f[4].replaceAll("<[^>]*>", "").trim();
             i.desc = f[5].replaceAll("<[^>]*>", " ").replaceAll("\\s+", " ").trim();
+            i.key = f[6];
             r.add(i);
         }
         return r;
@@ -323,16 +583,8 @@ public final class Menu extends FrameLayout {
         @Override public int getCount() { return data.size(); }
         @Override public Item getItem(int i) { return data.get(i); }
         @Override public long getItemId(int i) { return i; }
-        @Override public int getViewTypeCount() { return 2; }
-        @Override public int getItemViewType(int i) { return data.get(i).id < 0 ? 1 : 0; }
         @Override public View getView(int pos, View old, ViewGroup parent) {
             final Item it = data.get(pos);
-            if (it.id < 0) {
-                TextView t = old != null ? (TextView) old : text("", 12, RED, true);
-                t.setPadding(px(14), px(14), px(14), px(4));
-                t.setText(it.name);
-                return t;
-            }
             LinearLayout r = (LinearLayout) old;
             if (r == null) {
                 r = row();
@@ -356,8 +608,9 @@ public final class Menu extends FrameLayout {
             d.setVisibility(it.desc.length() > 0 ? VISIBLE : GONE);
             TextView b = (TextView) r.getChildAt(1);
             final int a = action > 0 ? action : it.cat;
-            b.setText(a == GUN ? "Usar" : it.count > 0 ? "Pegar +1" : "Pegar");
-            b.setOnClickListener(new OnClickListener() { @Override public void onClick(View v) { act(a, it.id); } });
+            final boolean picked = a == FUSE && (same(mixA, it) || same(mixB, it));
+            b.setText(a == GUN || a == FUSION ? "Usar" : a == FUSE ? (picked ? "Tirar" : "Escolher") : it.count > 0 ? "Pegar +1" : "Pegar");
+            b.setOnClickListener(new OnClickListener() { @Override public void onClick(View v) { if (a == FUSE) mix(it); else act(a, it.id); } });
             return r;
         }
     }

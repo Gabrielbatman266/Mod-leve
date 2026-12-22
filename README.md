@@ -23,6 +23,14 @@ Depois assine o `jogo-mod.apk` (uber-apk-signer, por exemplo).
 Abra o jogo, espere alguns segundos e toque no botão **MOD** (dá para arrastar). Os controles valem durante a partida.
 Tocar no número de um controle volta ele ao normal.
 
+### Fusões
+
+Em **Armas > Fundidas** há 12 armas prontas; em **Criar fusão** dá para juntar duas armas quaisquer. Os dois modelos aparecem na mão e o tipo de bala alterna a cada tiro.
+
+### Criar herói
+
+Três espaços com nome, aparência, cor, arma inicial e quantos poderes quiser. O herói ativo entra sozinho em toda partida.
+
 ## Se der problema
 
 - O jogo fecha ao abrir: teste o APK original reassinado, sem o mod. Se também fechar, é a proteção do APK.

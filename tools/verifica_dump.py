@@ -11,13 +11,13 @@ for v, a, ns, name in re.findall(r'\bC\((\w+), (\w+), "([\w.]*)", "(\w+)"\)', sr
     n += 1
     if f.exists(): code[v] = f.read_text(encoding='utf-8')
     else: print('classe ausente:', f); bad += 1
-for c, m, argc, t in re.findall(r'\bF\((\w+), (\w+), (\d), "(\w*)"\)', src):
+for c, m, argc, t in re.findall(r'\bF\((\w+), (\w+), (\d), "([\w,]*)"\)', src):
     n += 1
     ok = False
     for args in re.findall(r'[ .]' + m + r'\(([^)]*)\) \{', code.get(c, '')):
         p = [x.strip().split(' ')[0] for x in args.split(',')] if args.strip() else []
         p = [{'int': 'Int32', 'float': 'Single', 'bool': 'Boolean', 'object': 'Object', 'string': 'String'}.get(x, x) for x in p]
-        ok |= len(p) == int(argc) and (not t or p[0] == t)
+        ok |= len(p) == int(argc) and (not t or p[:t.count(',') + 1] == t.split(','))
     if not ok: print('metodo ausente:', c, m, argc, t); bad += 1
 for c, f in re.findall(r'\bD\((\w{2,}), (\w+)\)', src):
     n += 1
