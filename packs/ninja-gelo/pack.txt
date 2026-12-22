@@ -18,7 +18,15 @@ fx_tiro=0:5,1:5,2:5,3:5,4:5
 fx_aura=0:6,1:6,2:6,3:6,4:6,5:6,6:6,7:6
 fx_rastro=0:7,1:7,2:7,3:7,4:7
 fx_impacto=0:4,1:4,2:4,3:4,4:4
-poderes=Yuki
+poderes=Yuki,Hina
+# habilidades com visual proprio (hab.png): nome;linha,quadros;ms  ou  nome.rastro;cor;cor
+hab=Yuki;0,4;55
+hab=Hina.clone;1,8;90
+hab=Hina.golpe;2,6;50
+hab=Hina.dash;3,6;45
+hab=Hina.pista;4,6;75
+hab=Hina.icone;5,1;100
+hab=Hina.rastro;A8ECFFD0;3F9BE800
 arma=Machado Glacial
 arma_texto=Um machado que vai, volta e corta nos dois caminhos. Pegar de volta devolve um arremesso por pente.
 arma_base=RevolverData

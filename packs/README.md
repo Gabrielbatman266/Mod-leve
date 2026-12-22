@@ -33,3 +33,11 @@ Os três primeiros pacotes usam sprites do [Ninja Adventure](https://pixel-boy.i
 ## Equilíbrio
 
 Referência do jogo: inimigos têm 24 de vida até os 2 min, 30 até os 6, 60 a 80 até os 10 e 400 a 600 depois. As armas iniciais dão de 10 a 20 por acerto. Uma arma nova deve começar entre a Espingarda e a Espada, ganhar uns 50% com a evolução e chegar a 3 ou 4 vezes o inicial com tudo no nível 5. As melhorias multiplicam entre si, então cada uma deve ser pequena (5% a 10%). `devolve` é o máximo de munição que o bumerangue devolve por pente.
+
+## Habilidades
+
+`hab.png` (feito por `tools/gera_habilidades.py`) tem o visual das habilidades. `hab=Yuki;0,4;55` troca o desenho da habilidade da Yuki, só para este herói, pela linha 0 com 4 quadros de 55 ms. Sufixos da Hina: `.clone`, `.golpe`, `.dash`, `.pista`, `.icone`, `.rastro` (cores).
+
+## Upgrades do jogo
+
+Balas, tamanho, velocidade, cadência, ricochete e perfuração valem para os três tipos: `selo` soma mais selos ativos por bala, `combo` cobre os lados e as costas, `bumerangue` abre em leque. Ricochete e perfuração contam para orbes, pétalas e estilhaços.

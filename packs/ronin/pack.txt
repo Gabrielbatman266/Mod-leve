@@ -18,6 +18,9 @@ fx_aura=0:7,1:7,2:7,3:7,4:7,5:7,6:7,7:7
 fx_rastro=0:8,1:8,2:8,3:8,4:8
 fx_impacto=0:6,1:6,2:6,3:6,4:6
 poderes=Katana
+# habilidades com visual proprio (hab.png): nome;linha,quadros;ms  ou  nome.rastro;cor;cor
+hab=Katana;0,1;100
+hab=Katana.rastro;FF8FA0FF;D9304F00
 arma=Lâmina do Horizonte
 arma_texto=Combo de três golpes: dois cortes largos em volta de você e uma onda gigante que atravessa tudo.
 arma_base=RevolverData

@@ -19,6 +19,9 @@ fx_aura=0:9,1:9,2:9,3:9,4:9,5:9,6:9,7:9
 fx_rastro=0:10,1:10,2:10,3:10,4:10
 fx_impacto=0:7,1:7,2:7,3:7,4:7
 poderes=Scarlett
+# habilidades com visual proprio (hab.png): nome;linha,quadros;ms  ou  nome.rastro;cor;cor
+hab=Scarlett;0,6;70
+hab=mira;1,6;72
 arma=Grimório Antigo
 arma_texto=Lança selos mágicos que ficam no chão e atiram sozinhos nos inimigos por perto.
 arma_base=RevolverData

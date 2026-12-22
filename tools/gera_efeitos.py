@@ -88,7 +88,12 @@ def estouro(n, raio, cor, seed, raios=7):
             a = i * TAU / raios + rnd.uniform(-.25, .25); L = raio * rnd.uniform(.8, 1.35) * (1 if raio > 25 else 1.25)
             a0, a1 = L * max(0, e * 1.15 - .45), L * e
             risco(q, a0 * math.cos(a), a0 * math.sin(a), a1 * math.cos(a), a1 * math.sin(a), (3.4 if raio > 25 else 5) * (1 - t) + .8, cor)
-        if t < .5: tinta(q, np.clip(1.25 - RR / (raio * .62 * (1 - t * .8)), 0, 1), cor, .1)
+        if t < .62:
+            pts = [rnd.uniform(.55, 1.15) if i % 2 == 0 else rnd.uniform(.3, .45) for i in range(raios * 4)]; R0 = raio * (.55 + 1.05 * t)
+            for e2, c in ((1, cor[0]), (.82, cor[1]), (.62, cor[2]), (.42, cor[3])):
+                f = max(0, e2 - max(0, t - .3) * 1.3)                      # o miolo esvazia primeiro
+                if f > .05: poli(q, [(R0 * f * p * math.cos(i * TAU / len(pts) + .2), R0 * f * p * math.sin(i * TAU / len(pts) + .2)) for i, p in enumerate(pts)], c)
+            if t > .3: q[RR < R0 * (t - .3) * 1.7] = 0
         if t > .35: faiscas(q, raios, raio * e * 1.1, 1.8 * (1 - t) + .4, cor, seed + 1)
         out.append(q)
     return out
@@ -340,10 +345,17 @@ def andarilho_evo(v):
         q = novo(); rnd = np.random.default_rng(3)
         for i in range(6): x, y = rnd.uniform(-9, 9) * (1 + k * .15), rnd.uniform(-9, 9) * (1 + k * .15); (estrela(q, x, y, 5.5 - k, k * .5 + i, OURO if i % 2 else NOITE, 4) if v == 1 else ponto(q, x, y, (7 - 1.4 * k) * rnd.uniform(.6, 1), c[max(0, 2 - k // 2)]))
         fumo.append(q)
+    if v == 0:
+        s = [livro_voa(0, .1, .6, 0), livro_voa(1, .45, .8, .45), livro_voa(1, .8, 1.05, .8)] + [livro_voa(k) for k in range(5)]; orb = [folha_corta(k) for k in range(4)]
+        for k, q in enumerate(s[:3]): risco(q, -20 - 8 * k, 0, 20 + 8 * k, 0, 2.5 - k * .7, VERDE); risco(q, 0, -20 - 8 * k, 0, 20 + 8 * k, 2.5 - k * .7, VERDE)
     bomba = estouro(7, 38, c, 9, 9)
     for k, q in enumerate(bomba):
         for i in range(7): z = i * TAU / 7 + .3; d = 38 * (1 - (1 - (k + 1) / 7) ** 2); k < 6 and estrela(q, d * math.cos(z), d * math.sin(z), 9 - k * 1.2, z + k * .3, OURO if v == 1 else c)
     fim = [desfaz(selo(23 + 4 * k, 1, 1, .2 * k, **k_), 5)[k] for k in range(4)]
+    if v == 0:                                                             # o livro fecha e as folhas se espalham
+        fim = [livro_voa(3, .7, 1, 1.05), livro_voa(3, .3, .9, 1.15), novo(), novo()]
+        for k, q in enumerate(fim):
+            for i in range(6): z = i * TAU / 6 + .4; d = 10 + 11 * k; k and pagina(q, d * math.cos(z), d * math.sin(z) + 2 * k, z + k * .7, .8 - .15 * k)
     aura = flutua(8, c, 5 + v, lambda q, x, y, s, r, cc: s > .3 and (pagina(q, x, y, r * .4, .32 * s) if v == 0 else estrela(q, x, y, 3.8 * s, r, OURO) if v == 1 else ponto(q, x, y, 2 * s, cc[1 + int(s * 1.4)])), 5)
     return [s, orb, met, brasa, fumo, bomba, fim, brilho(15, f if v < 2 else c, (3, 5, 3)[v]), brilho(13, c, 3), aura, poeira(c[:3], 2)]
 
@@ -353,6 +365,33 @@ def livro_aberto(q, x, y, e, c):
         poli(q, [(x, y - 9 * e), (x + s * 21 * e, y - 4 * e), (x + s * 21 * e, y + 15 * e), (x, y + 10 * e)], c[0]); poli(q, [(x, y - 7 * e), (x + s * 19 * e, y - 2 * e), (x + s * 19 * e, y + 15 * e), (x, y + 10 * e)], 'FFF0CC')
         for k in range(3): poli(q, [(x + s * 4 * e, y + (6 - 5 * k) * e), (x + s * 15 * e, y + (9 - 5 * k) * e), (x + s * 15 * e, y + (7.6 - 5 * k) * e), (x + s * 4 * e, y + (4.6 - 5 * k) * e)], c[1])
     poli(q, [(x - 1.2 * e, y - 9 * e), (x + 1.2 * e, y - 9 * e), (x + 1.2 * e, y + 11 * e), (x - 1.2 * e, y + 11 * e)], 'F2C14E')
+
+
+def livro_voa(k, abre=1.0, e=1.0, brilho_=1.0):
+    """livro visto de frente batendo as folhas como asas; k = fase do bater, abre = 0 fechado a 1 aberto"""
+    q = novo(); b = math.sin(k * TAU / 5); w, sobe = 25 * e * max(.16, abre), (9 + 7 * b) * e * abre
+    if brilho_ > 0:                                                        # halo pontilhado e letras girando em volta
+        q[(RR < 31 * brilho_) & (BAY < .16)] = rgb(VERDE[0])
+        for i in range(6): a = i * TAU / 6 + k * TAU / 30; x, y = 37 * brilho_ * math.cos(a), 30 * brilho_ * math.sin(a); ponto(q, x, y, 1.7, VERDE[2]); ponto(q, x, y, .6, 'FFFFFF')
+    for s in (1, -1):
+        capa = [(0, -11 * e), (s * w * 1.08, -11 * e + sobe - 2), (s * w * 1.08, 12 * e + sobe), (0, 12 * e)]; poli(q, capa, VERDE[0])
+        for n in range(3):                                                 # folhas em camadas, cada uma um pouco atrasada
+            u, h = w * (1 - .1 * n), sobe * (1 + .28 * n); c = ('C9B98A', 'F1E3BC', 'FFFBE8')[n]
+            poli(q, [(0, (-9 + n) * e), (s * u * .55, (-9 + n) * e + h * .8), (s * u, (-9 + n) * e + h), (s * u, (11 + n) * e + h), (s * u * .55, (12 + n) * e + h * .8), (0, (11 + n) * e)], c)
+        if abre > .5:
+            for l in range(4): y = (8 - 4.4 * l) * e; poli(q, [(s * 4 * e, y + sobe * .3), (s * w * .72, y + sobe * 1.12), (s * w * .72, y + sobe * 1.12 - 1.5), (s * 4 * e, y + sobe * .3 - 1.5)], VERDE[1])
+    poli(q, [(-1.6 * e, -11 * e), (1.6 * e, -11 * e), (1.6 * e, 13 * e), (-1.6 * e, 13 * e)], OURO[1]); poli(q, [(-.6, -10 * e), (.6, -10 * e), (.6, 12 * e), (-.6, 12 * e)], OURO[2]); poli(q, [(-1.5, -11 * e), (1.5, -11 * e), (2, -18 * e), (0, -15.5 * e), (-2, -18 * e)], 'D9304F')
+    return q
+
+
+def folha_corta(k):
+    """pagina que voa de lado, dobrando no vento, com rastro verde"""
+    q = novo()
+    for i, y in enumerate((-4, 0, 4)): risco(q, -30 + 4 * ((k + i) % 3), y, 2, y * .7, 2 - abs(y) * .2, VERDE[:3])
+    d = 3.2 * math.sin(k * TAU / 4)
+    poli(q, [(-9, -7 + d), (0, -7 - d), (11, -5 + d), (13, 1 + d), (10, 7 + d), (0, 7 - d), (-9, 7 + d)], 'A8743A'); poli(q, [(-8, -5.6 + d), (0, -5.6 - d), (10, -4 + d), (11.4, 1 + d), (9, 5.6 + d), (0, 5.6 - d), (-8, 5.6 + d)], 'FFFBE8')
+    for y in (-3, 0, 3): poli(q, [(-5, y + d + .6), (0, y - d + .6), (6, y + d + .6), (6, y + d - .6), (0, y - d - .6), (-5, y + d - .6)], VERDE[1])
+    return q
 
 
 def olho(q, x, y, r, p=0):

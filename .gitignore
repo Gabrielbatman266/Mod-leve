@@ -4,3 +4,4 @@ out/
 libil2cpp.so
 global-metadata.dat
 *.jks
+__pycache__/
