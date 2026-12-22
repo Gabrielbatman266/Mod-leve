@@ -53,6 +53,7 @@ public final class Menu extends FrameLayout {
     static native int build();
 
     static final int HEAL = 1, KILL = 2, LEVEL = 3, FORWARD = 4, POWERUP = 5, ALL = 6, GUN = 7, FUSION = 8, FUSE = 9, PACK = 10;
+    static final int FREEZE = 3;                     // controle que nao fica salvo: toda partida comecaria com o relogio parado
     static final int BG = 0xF2131019, RAIL = 0xFF1C1724, LINE = 0xFF3A3146, RED = 0xFFE5304B, CREAM = 0xFFF4E8D3, DIM = 0xFFA79DB3;
 
     static final float[] MUL = {.25f, .5f, .75f, 1, 1.25f, 1.5f, 2, 2.5f, 3, 4, 5, 7, 10, 15, 20};
@@ -90,7 +91,7 @@ public final class Menu extends FrameLayout {
     SharedPreferences prefs;
     TextView empty;
     int cat = 0, seen = -1;
-    boolean inRun;
+    boolean inRun, ready;                            // ready: menu montado; so entao mexer nos controles salva
 
     public static void start(final Activity a) {
         a.runOnUiThread(new Runnable() {
@@ -172,6 +173,7 @@ public final class Menu extends FrameLayout {
         pages[5] = runPage();
         for (View p : pages) page.addView(p, new LayoutParams(-1, -1));
         show(0);
+        ready = true;
     }
 
     // ------------------------------------------------------------ paginas
@@ -880,6 +882,7 @@ public final class Menu extends FrameLayout {
         s.bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar b, int p, boolean user) {
                 set(s.id, vals[p]);
+                if (ready) prefs.edit().putFloat("v" + s.id, vals[p]).apply();
                 v.setText(label(vals[p], normal));
                 v.setTextColor(p == s.normal ? DIM : RED);
             }
@@ -888,6 +891,8 @@ public final class Menu extends FrameLayout {
         });
         v.setOnClickListener(new OnClickListener() { @Override public void onClick(View x) { s.bar.setProgress(s.normal); } });
         s.bar.setProgress(s.normal);
+        float old = prefs.getFloat("v" + id, normal);
+        for (int i = 0; i < vals.length; i++) if (vals[i] == old) s.bar.setProgress(i);
         sliders.add(s);
         to.addView(r);
     }
@@ -908,11 +913,16 @@ public final class Menu extends FrameLayout {
         r.addView(s.box, new LinearLayout.LayoutParams(px(84), px(32)));
         r.setOnClickListener(new OnClickListener() { @Override public void onClick(View v) { flip(s, !s.on); } });
         switches.add(s);
-        paint(s);
+        flip(s, id != FREEZE && prefs.getBoolean("t" + id, false));
         to.addView(r);
     }
 
-    void flip(Switch s, boolean on) { s.on = on; toggle(s.id, on); paint(s); }
+    void flip(Switch s, boolean on) {
+        s.on = on;
+        toggle(s.id, on);
+        if (ready && s.id != FREEZE) prefs.edit().putBoolean("t" + s.id, on).apply();
+        paint(s);
+    }
 
     void paint(Switch s) {
         s.box.setText(s.on ? "Ligado" : "Desligado");

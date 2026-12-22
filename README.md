@@ -21,7 +21,7 @@ Depois assine o `jogo-mod.apk` (uber-apk-signer, por exemplo).
 ## Usar
 
 Abra o jogo, espere alguns segundos e toque no botão **MOD** (dá para arrastar). Os controles valem durante a partida.
-Tocar no número de um controle volta ele ao normal.
+Tocar no número de um controle volta ele ao normal. Os ajustes ficam salvos ao fechar o jogo, menos **Congelar o relógio**.
 
 ### Fusões
 

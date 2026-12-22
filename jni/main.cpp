@@ -570,6 +570,7 @@ struct Fused { uintptr_t data; std::u16string name; std::vector<Bullet> bullets;
 static std::map<std::string, Fused> gFused;        // fusoes ja montadas nesta partida
 static size_t gBulletAt;
 static float gLastTimer;
+static bool gShotSoon;                             // o proximo tiro pode sair ja no quadro seguinte
 static uintptr_t gHolder;                          // objeto desligado que guarda os modelos fundidos
 
 static std::vector<std::string> split(const std::string &s, char c) {
@@ -1358,7 +1359,11 @@ static void runMec(Obj player, Obj gun, Obj ammo, Obj gunData, bool paused) {
         gExtra = clampf(M(m, "dano"), .1f, 100000) / fmaxf(.1f, f->second.bullets[gBulletAt % f->second.bullets.size()].dmg);
     float size = clampf(M(m, "tamanho") * gSt.size, .3f, 6), speed = clampf(M(m, "velocidade") * gSt.speed, 1, 60);
 
-    {                                              // adota as balas da arma que acabaram de nascer
+    // Adota as balas da arma que acabaram de nascer. Procurar na cena inteira e caro: fora da hora do tiro, so 1 a cada 4 quadros.
+    // Logo antes de um tiro procura sempre, para uma bala solta mais antiga nao ser confundida com as do tiro.
+    static int idle = 0;
+    if (gShotNow || gShotSoon || ++idle >= 4) {
+        idle = 0;
         std::set<Obj> known;
         for (auto &s : gShots) known.insert(il2cpp_gchandle_get_target(s.proj));
         void *a[] = {typeOf(kProjectile)};
@@ -1828,6 +1833,7 @@ static Fused *buildFused(const std::string &key) {
 static void rotateBullets(Obj gun, Obj data) {
     float t = get<float>(gun, fGun__shotTimer);
     bool shot = t > gLastTimer + .0001f;
+    gShotSoon = !shot && t <= 3 * (gLastTimer - t) + .03f;      // com folga, para um quadro mais lento
     gLastTimer = t;
     if (!shot) return;
     gShotAt = nowMs();
