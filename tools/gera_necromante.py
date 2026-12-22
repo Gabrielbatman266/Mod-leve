@@ -225,6 +225,8 @@ def folha(v):
         lin.append([moldura('2A1A08', 'FFD966', i1), moldura('08222B', '7EF0E0', i2), moldura('240814', 'E8587A', aberracao(.4))])
     if v >= 0: lin.append([novo()])
     lin.append([desfaz(fc[k], 4)[k] for k in range(4)])                      # linha 13: rastro da foice
+    def so_foice(q): w = adaga(1); m = w[..., 3] > 0; q[m] = w[m]
+    g = volta(so_foice, -2, 31, 10, [CEIFA], laminas=1, frente=-.6, cauda=3.4, chao=CEIFA[1]); lin += [g[:8], g[8:]]      # 14 e 15: uma volta da foice
     return lin
 
 

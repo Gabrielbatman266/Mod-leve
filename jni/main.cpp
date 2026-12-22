@@ -1,6 +1,7 @@
 // Mod Leve - 20 Minutes Till Dawn (6.9, arm64)
 // Nao altera codigo do jogo na memoria: troca o ponteiro de GameController.Update
 // por um nosso (que chama o original) e usa as proprias funcoes do jogo.
+#include <sys/stat.h>
 #include <jni.h>
 #include <dlfcn.h>
 #include <pthread.h>
@@ -623,6 +624,7 @@ struct Draw {                                      // como um tipo de golpe apar
     Frames f, ghost, end;                          // desenho, fantasmas que ficam para tras, efeito ao terminar
     int ms = 60, from = 0;                         // from: quadro em que o ciclo recomeca (-1 = toca uma vez)
     int ghostMs = 60, every = 0, endMs = 45;
+    bool turn = false;                             // o giro ja vem desenhado nos quadros
 };
 struct Hab { Frames f; int ms = 80; uint32_t from = 0, to = 0; };   // visual proprio de uma habilidade (hab.png) ou as cores do rastro
 struct Pack {
@@ -642,6 +644,7 @@ struct Pack {
     std::u16string text;
     int life = 0, fxw = 32, fxh = 32;
     float fxPpu = 32;
+    uint64_t stamp = 0;                            // muda quando algum arquivo do pacote muda
     std::vector<std::pair<int, int>> fx[6];        // bala, disparo, aura, rastro, icones, impacto
     std::map<int, uintptr_t> fxFrames;
     struct Sheet { bool loaded; uintptr_t tex; int w, h; } sheet[5] = {};         // visual: 0 = normal, 1 a 3 = evolucoes, 4 = habilidades
@@ -712,13 +715,14 @@ static bool parsePack(const std::string &dir, const std::string &id, Pack &p) {
             int kind, row, cnt, ms, x = 0;
             if (sscanf(v.c_str(), "%d;%d,%d;%d;%d", &kind, &row, &cnt, &ms, &x) < 4 || kind < 0 || kind > 9 || row < 0 || row > 60 || cnt < 1 || cnt > 32) continue;
             Frames fs;
-            for (int i = 0; i < cnt; i++) fs.push_back({i, row});
+            for (int i = 0; i < cnt; i++) fs.push_back({i % 8, row + i / 8});     // passou de 8: continua na linha de baixo
             Draw &dr = p.draw[kind];
             ms = std::max(10, std::min(ms, 2000));
             if (k == "desenho") { dr.f = fs; dr.ms = ms; dr.from = std::max(-1, std::min(x, cnt - 1)); }
             else if (k == "fantasma") { dr.ghost = fs; dr.ghostMs = ms; dr.every = std::max(20, x); }
             else { dr.end = fs; dr.endMs = ms; }
         }
+        else if (k == "giro") { for (auto &q : split(v, ',')) p.draw[atoi(q.c_str())].turn = true; }
         else if (k == "hab") {                                              // nome;linha,quadros;ms   ou   nome;RRGGBBAA;RRGGBBAA
             auto u = split(v, ';');
             if (u.size() != 3 || u[0].empty()) continue;
@@ -782,7 +786,12 @@ static void loadPacks(const std::string &dir) {          // chamado pelo menu
         bool ok = !id.empty() && id.size() <= 40;
         for (char c : id) ok &= (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-';
         Pack p;
-        if (ok && v.size() < 50 && parsePack(dir, id, p)) v.push_back(p);
+        if (ok && v.size() < 50 && parsePack(dir, id, p)) {
+            struct stat st;
+            for (const char *f : {"pack.txt", "hero.png", "portrait.png", "gun.png", "gun-0.png", "gun-1.png", "gun-2.png", "hab.png"})
+                if (!stat((dir + "/" + id + "/" + f).c_str(), &st)) p.stamp = p.stamp * 1000003 + (uint64_t)st.st_mtim.tv_sec * 1000 + st.st_mtim.tv_nsec / 1000000 + st.st_size;
+            v.push_back(p);
+        }
     }
     std::u16string s;                                    // lista 5: herois novos (descricao = nome da arma)
     for (size_t i = 0; i < v.size(); i++)
@@ -1170,6 +1179,7 @@ static void show(Pack &p, Shot &s, int look, V3 at, float ang, float size, float
     Obj sr = s.sr ? il2cpp_gchandle_get_target(s.sr) : nullptr, art = s.art ? il2cpp_gchandle_get_target(s.art) : nullptr;
     if (it == p.draw.end() || !sr || !art || it->second.f.empty()) return;
     Draw &d = it->second;
+    if (d.turn) { ang = 0; s.flip = cosf(s.ang) < 0; }        // para a esquerda, gira ao contrario
     int n = d.f.size(), k = (int)((clock < 0 ? s.age : clock) * 1000 / d.ms);
     if (k >= n) k = d.from < 0 ? n - 1 : d.from + (k - d.from) % (n - d.from);
     int id = look * 100 + k;
@@ -1440,7 +1450,9 @@ static void runMec(Obj player, Obj gun, Obj ammo, Obj gunData, bool paused) {
             vel(proj, cosf(s.ang) * 13 * gSt.speed, sinf(s.ang) * 13 * gSt.speed);
             turnTo(proj, s.ang);
             look = p->type == COMBO ? 2 : p->type == SOULS ? 0 : 1;
-            zoom = gSt.size * (.4f + .6f * pop(s.age / .1f)) * (p->type == COMBO ? .42f : p->type == BOOMERANG ? 1.25f : 1);
+            bool mini = p->type == BOOMERANG && p->draw.count(4) && !p->draw[4].f.empty();       // machadinho girando
+            if (mini) look = 4;
+            zoom = gSt.size * (.4f + .6f * pop(s.age / .1f)) * (p->type == COMBO ? .42f : p->type == BOOMERANG && !mini ? 1.25f : 1);
             done = s.age > .95f;
         } else if (p->type == SOULS) {
             float force = clampf(M(m, "forca"), .05f, 20);
@@ -1630,7 +1642,7 @@ static void runMec(Obj player, Obj gun, Obj ammo, Obj gunData, bool paused) {
                 spawn(*p, gun, 1, at, a, .3f, .7f, .22f);
                 spawn(*p, gun, 1, at, a + (float)M_PI, .3f, .7f, .22f);
             }
-            turnTo(proj, s.ang); face = -s.age * 17; zoom = size / 1.15f * (.45f + .55f * pop(s.age / .14f));
+            turnTo(proj, s.ang); face = -s.age * 17; zoom = size / 1.15f * (.45f + .55f * pop(s.age / .14f)) * fmaxf(.7f, 1 - .08f * (gSt.shots - 1));     // muitos juntos: cada um menor
             done |= s.age > 7;
         } else {                                   // estilhaco
             if (!s.step) { s.step = 1; extra(s, proj, 1); }
@@ -2041,17 +2053,13 @@ static void runDash(Obj player, Pack &p, V3 at) {
     on = now; last = pos; was = at;
 }
 
-static Obj packData(Pack &p) {
-    auto it = gClones.find(p.id);
-    if (it != gClones.end()) return il2cpp_gchandle_get_target(it->second);
+static Obj packBase(Pack &p) {                     // heroi do jogo que empresta o primeiro poder
     std::string first = split(p.powers, ',')[0];
     Obj base = nullptr;
-    for (Obj c : allOf(kCharacterData)) { std::string n = asset(c); if (n == first) { base = c; break; } if (!base && n == "Shana") base = c; }
-    if (!base) return nullptr;
-    void *a[] = {base};
-    Obj d = call(mUObject_Instantiate1, nullptr, a);
-    if (!d) return nullptr;
-    callI(mUObject_set_hideFlags1, d, 61);
+    for (Obj c : allOf(kCharacterData)) { std::string n = asset(c); if (n == first) return c; if (!base && n == "Shana") base = c; }
+    return base;
+}
+static void fillPack(Pack &p, Obj d, Obj base) {
     std::string t = "modleve_" + p.id;
     putText(t, p.name); putText(t + "_d", p.text);
     setKey(d, fBaseStaticData_nameStringID, t); setKey(d, fBaseStaticData_descriptionStringID, t + "_d");
@@ -2059,29 +2067,42 @@ static Obj packData(Pack &p) {
     if (p.life > 0) put<int32_t>(d, fCharacterData_startHP, p.life);
     int w = 0, h = 0;
     if (Obj t = loadTexture(p.dir + "/portrait.png", w, h)) if (Obj s = makeSprite(t, 0, 0, w, h, 32)) putRef(d, fCharacterData_portrait, s);
+}
+static Obj packData(Pack &p) {
+    auto it = gClones.find(p.id);
+    if (it != gClones.end()) return il2cpp_gchandle_get_target(it->second);
+    Obj base = packBase(p);
+    if (!base) return nullptr;
+    void *a[] = {base};
+    Obj d = call(mUObject_Instantiate1, nullptr, a);
+    if (!d) return nullptr;
+    callI(mUObject_set_hideFlags1, d, 61);
+    fillPack(p, d, base);
     gClones[p.id] = il2cpp_gchandle_new(d, false);
     return d;
 }
 // ---------------- armas novas e evolucoes na tela de escolher arma
-struct TitleGun { std::string key; uintptr_t data, toggle; bool on; };
+struct TitleGun { std::string key; uintptr_t data, toggle; bool on; uintptr_t go; };
 static std::vector<TitleGun> gTitleGuns;
 static std::map<std::string, uintptr_t> gGunClones; // "#id" ou "#id!n" -> ficha mostrada no menu; dura ate fechar o jogo
 static uintptr_t gGunMenu;
+static bool gMoreGuns, gMoreHeroes;                // chegaram pacotes novos: faltam botoes
 static std::string gPick, gCfgGun;                 // escolha do menu nesta partida e a arma do "Criar heroi" naquele momento
 static bool gPickDone;
 static std::string gWantGun, gAutoGun;             // heroi que ainda vai receber a arma dele / heroi que ja recebeu
 
 // ficha so para o menu: um revolver com nome e numeros da arma nova; na partida ela vira a arma de verdade
-static Obj gunCard(Pack &p, int evo) {
+static Obj gunCard(Pack &p, int evo, bool again = false) {     // again: refaz a ficha que ja existe
     std::string key = "#" + p.id + (evo < 0 ? "" : "!" + std::to_string(evo));
     auto it = gGunClones.find(key);
-    if (it != gGunClones.end()) return il2cpp_gchandle_get_target(it->second);
+    if (it != gGunClones.end() && !again) return il2cpp_gchandle_get_target(it->second);
     Obj base = nullptr;
     for (Obj g : allOf(kGunData)) if (asset(g) == p.base) { base = g; break; }
     void *a[] = {base};
-    Obj d = base ? call(mUObject_Instantiate1, nullptr, a) : nullptr;
+    bool old = it != gGunClones.end();
+    Obj d = old ? il2cpp_gchandle_get_target(it->second) : base ? call(mUObject_Instantiate1, nullptr, a) : nullptr;
     if (!d) return nullptr;
-    callI(mUObject_set_hideFlags1, d, 61);
+    if (!old) callI(mUObject_set_hideFlags1, d, 61);
     Mec m = p.mec;
     if (evo >= 0) applyOps(m, p.evos[evo].ops);
     put<float>(d, fGunData_damage, M(m, "dano"));
@@ -2093,7 +2114,7 @@ static Obj gunCard(Pack &p, int evo) {
     putText(t, evo < 0 ? p.gun : p.evos[evo].name);
     putText(t + "_d", evo < 0 ? p.gunDesc : u"Evolu\u00e7\u00e3o de " + p.gun + u". " + p.evos[evo].desc);
     setKey(d, fBaseStaticData_nameStringID, t); setKey(d, fBaseStaticData_descriptionStringID, t + "_d");
-    gGunClones[key] = il2cpp_gchandle_new(d, false);
+    if (!old) gGunClones[key] = il2cpp_gchandle_new(d, false);
     return d;
 }
 static std::string pickedGun() {                   // arma nova escolhida no menu, ou vazio
@@ -2102,8 +2123,19 @@ static std::string pickedGun() {                   // arma nova escolhida no men
     return "";
 }
 static void clearTitleGuns() {
-    for (auto &t : gTitleGuns) { il2cpp_gchandle_free(t.data); il2cpp_gchandle_free(t.toggle); }
+    for (auto &t : gTitleGuns) { il2cpp_gchandle_free(t.go); il2cpp_gchandle_free(t.data); il2cpp_gchandle_free(t.toggle); }
     gTitleGuns.clear();
+}
+static void gunPic(Pack &p, int evo, Obj go) {    // figura do botao
+    auto an = parts(go, kAnimator);
+    if (an.empty()) return;
+    auto im = parts(call(mComponent_get_gameObject0, an[0]), kImage);
+    Obj pic = gunLook(p, evo + 1);
+    if (im.empty() || !pic) return;
+    callO(mImage_set_sprite1, im[0], pic);
+    uint8_t yes = 1;
+    void *k[] = {&yes};
+    call(mImage_set_preserveAspect1, im[0], k);
 }
 static void buildTitleGuns(Obj menu) {
     static Field entryData = il2cpp_class_get_field_from_name(kGunEntry, "_data");
@@ -2118,22 +2150,17 @@ static void buildTitleGuns(Obj menu) {
     Obj parent = call(mTransform_get_parent0, call(mGameObject_get_transform0, src));
     int32_t at = 1;
     for (auto &p : gPacks) if (p.type) for (int evo = -1; evo < (int)p.evos.size(); evo++) {
+        std::string key = "#" + p.id + (evo < 0 ? "" : "!" + std::to_string(evo));
+        bool have = false;
+        for (auto &t : gTitleGuns) have |= t.key == key;
+        if (have) { at++; continue; }              // so entra o que falta
         Obj d = gunCard(p, evo), go = d ? cloneUnder(src, parent) : nullptr;
         if (!go) continue;
         auto e = parts(go, kGunEntry), t = parts(go, kToggle), an = parts(go, kAnimator);
         if (e.empty() || t.empty()) { setActive(go, false); continue; }
         putRef(e[0], entryData, d);
-        if (!an.empty()) {
-            enable(an[0], false);
-            auto im = parts(call(mComponent_get_gameObject0, an[0]), kImage);
-            Obj pic = gunLook(p, evo + 1);
-            if (!im.empty() && pic) {
-                callO(mImage_set_sprite1, im[0], pic);
-                uint8_t yes = 1;
-                void *k[] = {&yes};
-                call(mImage_set_preserveAspect1, im[0], k);
-            }
-        }
+        if (!an.empty()) enable(an[0], false);
+        gunPic(p, evo, go);
         for (Obj x : parts(go, kTransform)) {      // marcas de vitoria sao da arma copiada
             Obj g = call(mComponent_get_gameObject0, x);
             std::string n = asset(g);
@@ -2141,7 +2168,7 @@ static void buildTitleGuns(Obj menu) {
         }
         callI(mTransform_SetSiblingIndex1, call(mGameObject_get_transform0, go), at++);
         setActive(go, true);
-        gTitleGuns.push_back({"#" + p.id + (evo < 0 ? "" : "!" + std::to_string(evo)), il2cpp_gchandle_new(d, false), il2cpp_gchandle_new(t[0], false), false});
+        gTitleGuns.push_back({key, il2cpp_gchandle_new(d, false), il2cpp_gchandle_new(t[0], false), false, il2cpp_gchandle_new(go, false)});
     }
 }
 static void tickTitleGuns(Obj self) {
@@ -2156,7 +2183,7 @@ static void tickTitleGuns(Obj self) {
         age = 0;
     }
     age++;
-    if (age >= 110 && age % 20 == 0 && gTitleGuns.empty() && !gPacks.empty() && age < 100000) buildTitleGuns(menu);
+    if (age >= 110 && age % 20 == 0 && (gTitleGuns.empty() || gMoreGuns) && !gPacks.empty() && age < 100000) { gMoreGuns = false; buildTitleGuns(menu); }
     if (gTitleGuns.empty() || !callV<uint8_t>(mGameObject_get_activeInHierarchy0, call(mComponent_get_gameObject0, menu), 0)) return;
     if (!gWantGun.empty()) {                       // heroi novo: a tela ja abre com a arma dele marcada, mas da para trocar
         for (auto &g : gTitleGuns) if (g.key == "#" + gWantGun) {
@@ -2189,6 +2216,29 @@ static void clearTitle() {
     gTitle.clear();
 }
 
+static std::map<std::string, uint64_t> gStamp;     // versao de cada pacote que esta na tela
+// o download terminou com o jogo aberto: atualiza retrato, poderes, armas e botoes sem precisar reiniciar
+static void freshPacks() {
+    for (auto &p : gPacks) {
+        auto was = gStamp.find(p.id);
+        if (was == gStamp.end()) { gMoreHeroes = gMoreGuns = true; continue; }
+        if (was->second == p.stamp) continue;
+        was->second = p.stamp;
+        for (auto i = gDressed.begin(); i != gDressed.end();) if (!i->first.compare(0, p.id.size() + 1, p.id + "|")) i = gDressed.erase(i); else ++i;
+        auto c = gClones.find(p.id);
+        Obj d = c == gClones.end() ? nullptr : il2cpp_gchandle_get_target(c->second), base = d ? packBase(p) : nullptr;
+        if (base) fillPack(p, d, base);
+        for (auto &h : gTitle) if (h.id == p.id) {
+            h.on = false;                          // se for o escolhido, a tela mostra o retrato novo
+            if (Obj f = h.image && !p.idle.empty() ? frameOf(p, p.idle[0]) : nullptr) callO(mImage_set_sprite1, il2cpp_gchandle_get_target(h.image), f);
+        }
+        if (p.type) for (int evo = -1; evo < (int)p.evos.size(); evo++) {
+            std::string key = "#" + p.id + (evo < 0 ? "" : "!" + std::to_string(evo));
+            if (gGunClones.count(key)) gunCard(p, evo, true);
+            for (auto &t : gTitleGuns) if (t.key == key) gunPic(p, evo, il2cpp_gchandle_get_target(t.go));
+        }
+    }
+}
 static void buildTitle(Obj menu) {
     static Field entryData = il2cpp_class_get_field_from_name(kCharacterEntry, "_data");
     if (!entryData) return;
@@ -2202,6 +2252,8 @@ static void buildTitle(Obj menu) {
     Obj parent = call(mTransform_get_parent0, call(mGameObject_get_transform0, src));
     int32_t at = 1;
     for (auto &p : gPacks) {
+        if (std::any_of(gTitle.begin(), gTitle.end(), [&](const TitleHero &h) { return h.id == p.id; })) { at++; continue; }
+        gStamp[p.id] = p.stamp;
         Obj d = packData(p), go = d ? cloneUnder(src, parent) : nullptr;
         if (!go) continue;
         auto e = parts(go, kCharacterEntry), t = parts(go, kToggle), an = parts(go, kAnimator);
@@ -2235,8 +2287,8 @@ static void tickTitle(Obj self) {
         age = 0;
     }
     age++;
-    takePacks();
-    if (age >= 100 && age % 20 == 0 && gTitle.empty() && !gPacks.empty() && age < 100000) buildTitle(menu);
+    if (takePacks() || age == 1) if (!gStamp.empty()) freshPacks();
+    if (age >= 100 && age % 20 == 0 && (gTitle.empty() || gMoreHeroes) && !gPacks.empty() && age < 100000) { gMoreHeroes = false; buildTitle(menu); }
     for (auto &h : gTitle) {
         Pack *p = packById(h.id);
         bool on = callV<uint8_t>(mToggle_get_isOn0, il2cpp_gchandle_get_target(h.toggle), 0);

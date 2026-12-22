@@ -44,3 +44,5 @@ Referência do jogo: inimigos têm 24 de vida até os 2 min, 30 até os 6, 60 a 
 Balas, tamanho, velocidade, cadência, ricochete e perfuração valem para todos os tipos: `selo` soma mais selos ativos por bala, `combo` cobre os lados e as costas, `bumerangue` abre em leque. `almas` levanta mais mortos ao mesmo tempo. Ricochete e perfuração contam para orbes, pétalas e estilhaços.
 
 Balas soltas por melhorias do jogo (por exemplo, as que saem ao recarregar) não viram golpe da arma: voam retas com o desenho pequeno dela.
+
+`giro=0,4` diz que esses tipos de `desenho` já vêm girando quadro a quadro: o programa não gira por cima (evita pixel torto) e só espelha quando vai para a esquerda. Um `desenho` com mais de 8 quadros continua na linha de baixo da folha. No `bumerangue`, o tipo 4 é a versão pequena usada nas balas soltas.

@@ -35,12 +35,17 @@ tipo=bumerangue
 balas=RevolverData
 fx_icone=0:8,1:8,2:8
 # aparencia de cada golpe: tipo;linha,quadros;milissegundos;volta ao quadro (-1 = toca uma vez)
-desenho=0;0,4;45;0
+desenho=0;9,16;23;0
+desenho=4;11,16;20;0
+# giro: o desenho ja vem girando quadro a quadro, o programa nao gira por cima
+giro=0,4
 desenho=1;2,3;60;0
 # o que fica para tras: tipo;linha,quadros;ms;a cada quantos ms
-fantasma=0;1,5;45;75
+fantasma=0;13,6;55;70
+fantasma=4;13,6;40;90
 fim=0;3,7;45
-mec=dano=13,intervalo=0.5,pente=4,recarga=1.5,tiros=1,abertura=26,velocidade=13,empurrao=2,perfurar=99
+fim=4;5,5;38
+mec=dano=13,intervalo=0.5,pente=4,recarga=1.5,tiros=1,abertura=42,velocidade=13,empurrao=2,perfurar=99
 mec=alcance=3.6,tamanho=1.1,estilhacos=2,devolve=1,orbita=0,rastro=0,espelho=0
 melhoria=Gelo Denso;+10% de dano;dano*1.1
 melhoria=Braço Forte;Vai 6% mais longe e fica maior;alcance*1.06,tamanho*1.04

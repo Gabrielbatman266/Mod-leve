@@ -150,7 +150,47 @@ def petala(q, x, y, a, t, cor):
     tinta(q, np.where((np.abs(u) < t) & (w > .3), 1 - np.abs(v - .3) / np.maximum(w, .3), 0), cor)
 
 
+GIRO = None                                                                 # (angulo, eixo): poli desenha ja girado
+def girado(f, q, a, eixo=0.0):
+    """chama f(q) com o papel girado: pixels sempre alinhados, sem entortar"""
+    global X, Y, GIRO
+    x, y = X, Y; X, Y, GIRO = x * math.cos(a) + y * math.sin(a) + eixo, y * math.cos(a) - x * math.sin(a), (a, eixo)
+    try: f(q)
+    finally: X, Y, GIRO = x, y, None
+    return q
+
+
+def volta(f, eixo, r, grossura, cores, n=16, laminas=2, frente=math.pi / 2, cauda=2.0, chao=None):
+    """uma volta inteira em n quadros (horario): sopro atras de cada lamina, flocos soltos e a arma por cima"""
+    out = []; rnd = np.random.default_rng(3); pos = [(rnd.uniform(0, TAU), rnd.uniform(.85, 1.2), rnd.uniform(0, 1)) for _ in range(5)]
+    for k in range(n):
+        a = -k * TAU / n; q = novo()
+        if chao: m = RR < r - 1; q[m] = rgb(chao)[:3] + [26]                  # disco de vento, bem fraco
+        for j in range(laminas):
+            z = a + frente + j * TAU / laminas; c = cores[j % len(cores)]
+            corte(q, r, z + cauda, z + .1, grossura, c[:3], -1); corte(q, r - grossura * .75, z + cauda * .7, z + .25, grossura * .45, [c[1], c[1], c[2], c[2]], -1)
+        for z, d, t0 in pos:                                                # flocos escapam na direcao do giro e somem
+            t = (k / n + t0) % 1; ponto(q, r * (d + .35 * t) * math.cos(z - t * 1.6), r * (d + .35 * t) * math.sin(z - t * 1.6), 1.7 * (1 - t), cores[0][2 + (t < .5)])
+        w = girado(f, novo(), a, eixo); m = w[..., 3] > 0; q[m] = w[m]; out.append(q)
+    return out
+
+
+def po(c):                                                                  # poeira de gelo que fica no caminho
+    out = []; rnd = np.random.default_rng(9); g = [(rnd.uniform(-13, 13), rnd.uniform(-13, 13), rnd.uniform(1.8, 3.4)) for _ in range(6)]
+    for k in range(6):
+        q = novo(); t = k / 6
+        for x, y, s in g: s *= 1 - t; y -= 7 * t; poli(q, [(x - s, y), (x, y - s), (x + s, y), (x, y + s)], c[1 + (t < .55)]); s > 1.6 and ponto(q, x, y, .8, c[3])
+        out.append(q)
+    return out
+
+
+def giros(f, eixo, r, g, cores, chao, mini, **kw):                           # linhas: 2 do grande, 2 do pequeno, 1 de poeira
+    a = volta(lambda q: f(q, .95), eixo * .95, r, g, cores, chao=chao, **kw); b = volta(lambda q: f(q, mini), eixo * mini, r * mini * 1.05, g * mini * 1.05, cores, **kw)
+    return [a[:8], a[8:], b[:8], b[8:], po(cores[0])]
+
+
 def poli(q, pts, c):
+    if GIRO: a, e = GIRO; pts = [((x - e) * math.cos(a) - y * math.sin(a), (x - e) * math.sin(a) + y * math.cos(a)) for x, y in pts]
     m = Image.new('L', (N, N)); ImageDraw.Draw(m).polygon([(C + x, C - y) for x, y in pts], fill=1); q[np.array(m) > 0] = rgb(c)
 
 
@@ -442,7 +482,7 @@ def rin():
     m = Image.fromarray(machado(novo())); i3 = novo()
     for g, dx, dy in ((40, -13, -11), (220, 13, 11)): f = np.roll(np.array(m.rotate(g, 0)), (dy, dx), (0, 1)); i3[f[..., 3] > 0] = f[f[..., 3] > 0]
     return [eixo, vento, cacos, quebra, brilho(17, GELO, 3), brilho(12, GELO, 3), flutua(8, GELO, 8, floco, 5), poeira(['2B3F63', '6FA8D8', 'D8F4FF'], 2),
-            [moldura('0C1F40', 'A8ECFF', i1), moldura('0A1830', '3F9BE8', i2), moldura('14264A', 'FFFFFF', i3)]]
+            [moldura('0C1F40', 'A8ECFF', i1), moldura('0A1830', '3F9BE8', i2), moldura('14264A', 'FFFFFF', i3)]] + giros(machado, 6, 25, 9, [GELO], '3F9BE8', .55)
 
 
 def recorta(q): im = Image.fromarray(q); return im.crop(im.getbbox())
@@ -507,7 +547,7 @@ def rin_evo(v):
     for k, q in enumerate(quebra):
         for i in range(6): a = i * TAU / 6 + .2; d = 34 * (1 - (1 - (k + 1) / 7) ** 2); k < 6 and cristal(q, d * math.cos(a), d * math.sin(a), a, 9 - k)
     aura = flutua(8, c, 8 + v, lambda q, x, y, s, r, cc: s > .3 and (cristal(q, x, y, r, 4.5 * s) if v else ponto(q, x, y, 1.9 * s, cc[1 + int(s * 2.4)])), 6)
-    return [eixo, vento, cacos, quebra, brilho(18, c, (3, 3, 2)[v]), brilho(12, c, 3), aura, poeira(c[:3], 2)]
+    return [eixo, vento, cacos, quebra, brilho(18, c, (3, 3, 2)[v]), brilho(12, c, 3), aura, poeira(c[:3], 2), [novo()]] + giros(lambda q, e: machado_evo(q, v, e), (3, 7, 0)[v], (25, 24, 31)[v], (11, 6, 9)[v], ([c], [c], [c, GELO])[v], c[1], .55, **({}, dict(laminas=3, cauda=1.5), dict(frente=math.pi, cauda=2.2))[v])
 
 
 def katana_evo(v):
