@@ -26,6 +26,10 @@ Aparência: `desenho=tipo;linha,quadros;ms;volta` anima cada golpe, `fantasma` d
 
 Os três primeiros pacotes usam sprites do [Ninja Adventure](https://pixel-boy.itch.io/ninja-adventure-asset-pack), de pixel-boy e AAA, licença CC0.
 
+## Visual das evoluções
+
+`gun-0.png` a `gun-2.png` são as armas evoluídas e `fx-0.png` a `fx-2.png` os efeitos delas, com as mesmas linhas do `fx.png`. Se faltar um, vale o normal. Depois de mudar qualquer coisa aqui, rode `tools/lista.sh`.
+
 ## Equilíbrio
 
 Referência do jogo: inimigos têm 24 de vida até os 2 min, 30 até os 6, 60 a 80 até os 10 e 400 a 600 depois. As armas iniciais dão de 10 a 20 por acerto. Uma arma nova deve começar entre a Espingarda e a Espada, ganhar uns 50% com a evolução e chegar a 3 ou 4 vezes o inicial com tudo no nível 5. As melhorias multiplicam entre si, então cada uma deve ser pequena (5% a 10%). `devolve` é o máximo de munição que o bumerangue devolve por pente.

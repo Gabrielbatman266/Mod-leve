@@ -524,33 +524,50 @@ public final class Menu extends FrameLayout {
         } }).start();
     }
 
-    /** Baixa tudo para arquivos temporarios; a lista so muda no fim, entao uma queda no meio nao estraga nada. */
-    static String fetchAll(File dir) throws IOException {
+    /** lista.txt: "sha256 heroi/arquivo". Baixa so o que mudou e confere cada arquivo; se um heroi falhar, fica o que ja estava. */
+    static String fetchAll(File dir) throws Exception {
+        java.util.LinkedHashMap<String, ArrayList<String[]>> all = new java.util.LinkedHashMap<>();
+        for (String s : new String(fetch(SITE + "lista.txt", 65536), "UTF-8").split("\n")) {
+            String[] f = s.trim().split("[ /]+");
+            if (f.length != 3 || !f[1].matches("[a-z0-9-]{1,40}") || !f[2].matches("[a-z0-9-]{1,40}\\.(png|txt)")) continue;
+            if (!all.containsKey(f[1])) all.put(f[1], new ArrayList<String[]>());
+            all.get(f[1]).add(f);
+        }
         StringBuilder ok = new StringBuilder();
         int n = 0, bad = 0;
-        for (String id : new String(fetch(SITE + "index.txt", 8192), "UTF-8").split("\\s+")) {
-            if (!id.matches("[a-z0-9-]{1,40}") || n >= 50) continue;
+        for (String id : all.keySet()) {
+            File d = new File(dir, id);
+            d.mkdirs();
             try {
-                byte[] t = fetch(SITE + id + "/pack.txt", 16384), h = fetch(SITE + id + "/hero.png", 1 << 20), g = fetch(SITE + id + "/gun.png", 1 << 20);
-                byte[] fx = optional(id + "/fx.png"), pt = optional(id + "/portrait.png");
-                File d = new File(dir, id);
-                d.mkdirs();
-                save(new File(d, "pack.txt"), t);
-                save(new File(d, "hero.png"), h);
-                save(new File(d, "gun.png"), g);
-                if (fx != null) save(new File(d, "fx.png"), fx);
-                if (pt != null) save(new File(d, "portrait.png"), pt);
-                ok.append(id).append('\n');
-                n++;
-            } catch (IOException e) { bad++; }
+                java.util.LinkedHashMap<File, byte[]> fresh = new java.util.LinkedHashMap<>();
+                for (String[] f : all.get(id)) {
+                    File to = new File(d, f[2]);
+                    if (to.exists() && Updater.sha(read(to)).equals(f[0])) continue;
+                    byte[] b = fetch(SITE + id + "/" + f[2], 1 << 20);
+                    if (!Updater.sha(b).equals(f[0])) throw new IOException("arquivo antigo no servidor");
+                    fresh.put(to, b);
+                }
+                for (java.util.Map.Entry<File, byte[]> e : fresh.entrySet()) save(e.getKey(), e.getValue());
+            } catch (IOException e) {
+                bad++;
+                if (!new File(d, "pack.txt").exists()) continue;
+            }
+            ok.append(id).append('\n');
+            n++;
         }
         if (n == 0) throw new IOException("vazio");
         save(new File(dir, "index.txt"), ok.toString().getBytes("UTF-8"));
-        return n + " heróis prontos" + (bad > 0 ? ", " + bad + " com erro" : "");
+        return n + " heróis prontos" + (bad > 0 ? ", " + bad + " não atualizou agora" : "");
     }
 
-    static byte[] optional(String path) {
-        try { return fetch(SITE + path, 1 << 20); } catch (IOException e) { return null; }
+    static byte[] read(File f) throws IOException {
+        java.io.FileInputStream in = new java.io.FileInputStream(f);
+        try {
+            ByteArrayOutputStream o = new ByteArrayOutputStream();
+            byte[] b = new byte[8192];
+            for (int k; (k = in.read(b)) > 0;) o.write(b, 0, k);
+            return o.toByteArray();
+        } finally { in.close(); }
     }
 
     static byte[] fetch(String url, int max) throws IOException {

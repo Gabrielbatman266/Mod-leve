@@ -4,7 +4,7 @@ Cada linha da folha e uma animacao; cada quadro tem 96x96 (3 x 3 metros no jogo)
 Uso: python3 tools/gera_efeitos.py   (precisa de Pillow e numpy)"""
 import math, pathlib
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 
 P = pathlib.Path(__file__).parent.parent / 'packs'
 N, C, TAU = 96, 47.5, 2 * math.pi
@@ -18,6 +18,16 @@ ACO = ['1B3A6B', '3F8FD0', '9BE3FF', 'FFFFFF']
 SANGUE = ['5E1230', 'D9304F', 'FF8FA0', 'FFF3EA']
 ROXO = ['3A1D6E', '7B45D6', 'C79BFF', 'FFF6E0']
 FOGO = ['6B1E12', 'E0551F', 'FFB63D', 'FFF6D0']
+SAKURA = ['7A1F4E', 'F0609A', 'FFB3D1', 'FFFFFF']
+VAZIO = ['1D0C3A', '6A34CC', 'BE94FF', 'FFFFFF']
+BREU = ['0A0614', '150A28', '2B1454', '6A34CC']
+OURO = ['6B3A0A', 'E09A1F', 'FFE07A', 'FFFFFF']
+VERDE = ['14402E', '2FA36B', '9BF0B8', 'FFFBE0']
+NOITE = ['14235C', '3F6BE0', '9CC8FF', 'FFF7C2']
+MALDITO = ['2A0610', 'B3122F', 'FF5A4E', 'FFE0C0']
+AURORA = ['0F4A4A', '22B59A', '9BFFD6', 'FFFFFF']
+NEVE = ['5B7AA6', 'A9C6E6', 'E4F4FF', 'FFFFFF']
+GEMEO = ['3B1A6B', 'B04AE0', 'FFB0F0', 'FFFFFF']
 GELO = ['173F7A', '3F9BE8', 'A8ECFF', 'FFFFFF']
 
 
@@ -135,6 +145,33 @@ def petala(q, x, y, a, t, cor):
     tinta(q, np.where((np.abs(u) < t) & (w > .3), 1 - np.abs(v - .3) / np.maximum(w, .3), 0), cor)
 
 
+def poli(q, pts, c):
+    m = Image.new('L', (N, N)); ImageDraw.Draw(m).polygon([(C + x, C - y) for x, y in pts], fill=1); q[np.array(m) > 0] = rgb(c)
+
+
+def estrela(q, x, y, r, a, cor, n=5):
+    for k, c in ((1, cor[0]), (.78, cor[1]), (.56, cor[2]), (.3, cor[3])):
+        poli(q, [(x + r * k * (1 if i % 2 == 0 else .45) * math.cos(a + i * math.pi / n), y + r * k * (1 if i % 2 == 0 else .45) * math.sin(a + i * math.pi / n)) for i in range(2 * n)], c)
+
+
+def gira(pts, a, x=0, y=0): return [(x + u * math.cos(a) - v * math.sin(a), y + u * math.sin(a) + v * math.cos(a)) for u, v in pts]
+
+
+def lamina(q, x, y, a, t, cor):
+    poli(q, gira([(-t, -2.6), (t * .5, -2.6), (t, 0), (t * .5, 2.6), (-t, 2.6)], a, x, y), cor[0]); poli(q, gira([(-t + 1, -1.4), (t * .5, -1.4), (t - 2, 0), (t * .5, 1.4), (-t + 1, 1.4)], a, x, y), cor[2])
+    poli(q, gira([(-t + 1, 0), (t - 2, 0), (t * .5, 1.4), (-t + 1, 1.4)], a, x, y), cor[3]); poli(q, gira([(-t - 1, -4), (-t + 1, -4), (-t + 1, 4), (-t - 1, 4)], a, x, y), cor[1])
+
+
+def flor(q, x, y, a, r, cor):
+    for i in range(5): z = a + i * TAU / 5; petala(q, x + r * .55 * math.cos(z), y + r * .55 * math.sin(z), z, r * .55, cor)
+    ponto(q, x, y, r * .16, 'FFE07A')
+
+
+def pagina(q, x, y, a, e=1.0):
+    u, v = ((X - x) * math.cos(a) + (Y - y) * math.sin(a)) / e, ((Y - y) * math.cos(a) - (X - x) * math.sin(a)) / e
+    q[(abs(u) < 6) & (abs(v) < 8)] = rgb('A8743A'); q[(abs(u) < 5) & (abs(v) < 7)] = rgb('FFF0CC'); q[(abs(u) < 3) & (np.abs(v % 4 - 2) < .6) & (abs(v) < 5)] = rgb('C08A4A')
+
+
 def espelha(fs): return [f[::-1].copy() for f in fs]
 
 
@@ -156,16 +193,17 @@ def golpe(cor, luz):
     return out
 
 
-def onda(vento=True):
+def onda(vento=True, c1=ACO, c2=SANGUE, extra=None):
     out = []
     for k in range(4):
         q = novo()
         for j in (1, 2, 3) if vento else ():                                                 # riscos de vento atras
             y = (-30, -16, 1, 15, 29)[j]; s = 9 * ((k * .25 + j * .37) % 1); L = 30 - abs(y) * .5
-            risco(q, -18 - s - L * .5 - abs(y) * .3, y, -2 - s - abs(y) * .2, y, 1.3, ACO[:2])
+            risco(q, -18 - s - L * .5 - abs(y) * .3, y, -2 - s - abs(y) * .2, y, 1.3, c1[:2])
         def lua(cx, r1, r2, off, cor, f=1.0):
             d1, d2 = np.hypot(X - cx, Y), np.hypot(X - cx + off, Y); v = np.where((d1 < r1) & (d2 > r2), np.minimum((r1 - d1) * 0 + (d2 - r2) / (r1 - r2 + off) * f, 1), 0); tinta(q, v, cor)
-        lua(-9, 41 + k % 2, 40, 13, ACO); lua(-17, 32, 31, 7, SANGUE, 1.1)
+        lua(-9, 41 + k % 2, 40, 13, c1); lua(-17, 32, 31, 7, c2, 1.1)
+        if extra: extra(q, k)
         out.append(q)
     return out
 
@@ -185,22 +223,57 @@ def ronin():
             poeira(['2C3350', '5B6B8F', 'A9BBD6'], 2), [moldura('2A0E1C', 'FF8FA0', i1), moldura('0B1730', '9BE3FF', w[0]), moldura('101B33', 'FFFFFF', giro[1])]]
 
 
+def ronin_evo(v):
+    c, c2 = ((SAKURA, SAKURA), (VAZIO, BREU), (OURO, ACO))[v]
+    a = golpe(c, c2)
+    if v == 0:
+        for k, q in enumerate(a):
+            for i in range(6): z = (-1.9, -1.6, -1.2, -.5, .3, .9)[k] + i * .32; r = 36 + 7 * math.sin(i * 2.4) + k; k and petala(q, r * math.cos(z), r * math.sin(z), z + i + k * .5, 6 - k * .5, SAKURA)
+    def enfeite(q, k):
+        for i in range(6):
+            x, y = -8 - (i * 9 + k * 5) % 34, (-26, 19, -9, 28, 4, -18)[i]
+            if v == 0: petala(q, x, y, i + k * .8, 5.5, SAKURA)
+            elif v == 1: ponto(q, x, y, 1.4 if (i + k) % 3 else 2.2, VAZIO[2 + (i + k) % 2])
+            else: lamina(q, x + 14, y, 0, 8, OURO)
+    w = onda(v != 1, c, c2, enfeite); pt = []
+    for k in range(6):
+        q = novo()
+        if v == 0: flor(q, 0, 0, k * TAU / 30, 9, SAKURA)
+        elif v == 1: petala(q, 0, 0, k * TAU / 6, 8, VAZIO); petala(q, 0, 0, k * TAU / 6, 4, BREU)
+        else: lamina(q, 0, 0, k * TAU / 6, 8, OURO)
+        pt.append(q)
+    giro = []
+    for k in range(6):
+        q = novo(); h = k * TAU / 6
+        for j in range(2): corte(q, 45, h + j * math.pi - 2.2, h + j * math.pi, 9, c)
+        for j in range(6): z = h + j * TAU / 6; lamina(q, 33 * math.cos(z), 33 * math.sin(z), z + math.pi / 2 - .35, 12, OURO if j % 2 else ACO)
+        giro.append(q)
+    hit = brilho(18, c, (3, 4, 2)[v])
+    for k, q in enumerate(hit):
+        if v == 0:
+            for i in range(5): z = i * TAU / 5 + .4; petala(q, (5 + 5 * k) * math.cos(z), (5 + 5 * k) * math.sin(z), z + k * .4, 5.5 - k * .8, SAKURA)
+        elif v == 1: anel(q, 19 - 4 * k, 3 - k * .4, VAZIO)                    # implode em vez de explodir
+    aura = flutua(8, c, 3 + v, lambda q, x, y, s, r, cc: s > .3 and (petala(q, x, y, r, 3.6 * s, cc) if v == 0 else ponto(q, x, y, 1.8 * s, cc[1 + int(s * 2.4)]) if v == 1 else estrela(q, x, y, 3.4 * s, r, cc, 4)), 5)
+    return [a, espelha(golpe(c2 if v == 2 else c, c)), w, desfaz(onda(False, c, c2)[0], 4), pt, giro, hit, aura, poeira(c[:3], 2)]
+
+
 # ------------------------------------------------------------------ Tomo
-def selo(r, abre=1.0, pulso=0.0, giro=0.0):
+def selo(r, abre=1.0, pulso=0.0, giro=0.0, R=ROXO, G=('E0A03A', 'FFD98A', 'FFC95C'), lados=3, salto=1, miolo=None):
     q = novo(); volta = (TH - math.pi / 2) % TAU / TAU <= abre
-    tinta(q, np.where(RR < r, .3 * (BAY < .3 + .25 * pulso) * (abre > .5), 0), ROXO[:1])
-    for rr, w, c in ((r, 1.7, ROXO[1:3]), (r - 4, .8, ROXO[1:2]), (r * .42, 1.1, ['E0A03A', 'FFD98A'])):
+    tinta(q, np.where(RR < r, .3 * (BAY < .3 + .25 * pulso) * (abre > .5), 0), R[:1])
+    for rr, w, c in ((r, 1.7, R[1:3]), (r - 4, .8, R[1:2]), (r * .42, 1.1, list(G[:2]))):
         m = (np.abs(RR - rr) < w) & volta; q[m] = rgb(c[-1]); q[m & (np.abs(RR - rr) > w * .5)] = rgb(c[0])
     if abre >= .6:
-        for z in (0, math.pi):                                             # estrela de seis pontas dourada
-            pts = [((r - 4) * math.cos(giro + z + i * TAU / 3), (r - 4) * math.sin(giro + z + i * TAU / 3)) for i in range(4)]
+        for z in ((0, math.pi / lados) if salto == 1 else (0,)):                                             # estrela de seis pontas dourada
+            pts = [((r - 4) * math.cos(giro + z + i * salto * TAU / lados), (r - 4) * math.sin(giro + z + i * salto * TAU / lados)) for i in range(lados + 1)]
             for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
                 l = math.hypot(x1 - x0, y1 - y0); t = ((X - x0) * (x1 - x0) + (Y - y0) * (y1 - y0)) / l / l
-                m = (np.abs((X - x0) * (y1 - y0) - (Y - y0) * (x1 - x0)) / l < .75) & (t > 0) & (t < 1); q[m] = rgb('FFC95C')
+                m = (np.abs((X - x0) * (y1 - y0) - (Y - y0) * (x1 - x0)) / l < .75) & (t > 0) & (t < 1); q[m] = rgb(G[2])
         for i in range(6):                                                 # letras magicas no aro
             a = -giro + i * TAU / 6 + .5; x, y = (r + 4) * math.cos(a), (r + 4) * math.sin(a)
-            ponto(q, x, y, 1.6, 'C79BFF'); ponto(q, x + 1, y + 1, .5, 'FFF6E0')
-    tinta(q, np.clip(1.2 - RR / (4.5 + 2.5 * pulso), 0, 1) * (abre > .3), ROXO)
+            ponto(q, x, y, 1.6, R[2]); ponto(q, x + 1, y + 1, .5, R[3])
+    tinta(q, np.clip(1.2 - RR / (4.5 + 2.5 * pulso), 0, 1) * (abre > .3), R)
+    if miolo and abre > .6: miolo(q, pulso)
     return q
 
 
@@ -231,9 +304,6 @@ def andarilho():
         for i in range(5): ponto(q, rnd.uniform(-8, 8) * (1 + k * .15), rnd.uniform(-8, 8) * (1 + k * .15), (8 - 1.5 * k) * rnd.uniform(.6, 1), (FOGO[2], FOGO[1], 'A33A1C', '5B2A2A', '38222E')[k])
         fumo.append(q)
     fim = [selo(23 + 4 * k, 1, 1, .2 * k) for k in range(4)]; fim = [desfaz(f, 5)[k] for k, f in enumerate(fim)]
-    def pagina(q, x, y, a):
-        u, v = (X - x) * math.cos(a) + (Y - y) * math.sin(a), (Y - y) * math.cos(a) - (X - x) * math.sin(a)
-        q[(abs(u) < 6) & (abs(v) < 8)] = rgb('A8743A'); q[(abs(u) < 5) & (abs(v) < 7)] = rgb('FFF0CC'); q[(abs(u) < 3) & (np.abs(v % 4 - 2) < .6) & (abs(v) < 5)] = rgb('C08A4A')
     i1 = novo()
     for k in range(6): z = k * TAU / 6; pagina(i1, 28 * math.cos(z), 28 * math.sin(z), z - math.pi / 2)
     ponto(i1, 0, 0, 9, '7B45D6'); ponto(i1, 0, 0, 6, 'C79BFF'); ponto(i1, 0, 0, 3, 'FFF6E0')
@@ -242,6 +312,51 @@ def andarilho():
         f = chama(11, 25, FOGO, e); f = np.array(Image.fromarray(f).rotate(-50, 0)); f = np.roll(f, (-y, x), (0, 1)); i2[f[..., 3] > 0] = f[f[..., 3] > 0]
     return [s, orb, met, brasa, fumo, bomba, fim, brilho(14, FOGO, 3), brilho(12, ROXO, 3), flutua(8, ROXO, 5, lambda q, x, y, t, r, c: t > .25 and ponto(q, x, y, 1.7 * t, c[1 + int(t * 2.4)]), 5),
             poeira(['3A3040', '6E5A55', 'B79C78'], 2), [moldura('1E1436', 'C79BFF', i1), moldura('2A0F14', 'FFB63D', i2), moldura('150C26', '7B45D6', selo(34, 1, 1))]]
+
+
+def andarilho_evo(v):
+    c, f = ((VERDE, OURO), (NOITE, OURO), (MALDITO, BREU))[v]
+    G = (('C9962E', 'FFE9A8', 'F2C14E'), ('E0A03A', 'FFF7C2', 'FFE07A'), ('7A0E22', 'FF5A4E', 'FF3B3B'))[v]
+    def miolo(q, p):
+        if v == 0: livro_aberto(q, 0, 0, .55, VERDE)
+        elif v == 1: estrela(q, 0, 0, 10 + 2 * p, math.pi / 2, OURO)
+        else: olho(q, 0, 0, 9, p)
+    k_ = dict(R=c, G=G, lados=(4, 5, 5)[v], salto=(1, 2, 2)[v], miolo=miolo)
+    s = [selo(23, .3, **k_), selo(27, .65, **k_), selo(24, 1, 1, **k_)] + [selo(23, 1, .5 + .5 * math.sin(k * TAU / 5), (math.pi / 2 if v == 1 else -math.pi / 2 if v == 2 else 0) + k * TAU / 5 / (8, 5, 5)[v], **k_) for k in range(5)]
+    orb = []
+    for k in range(4):
+        q = novo()
+        for i in range(4): ponto(q, -9 - i * 4 - k, 3 * math.sin(i * 2 + k * 1.6), 2 - i * .4, c[2 - i // 2])
+        if v == 0: pagina(q, 0, 0, math.pi / 2 + .25 * math.sin(k * TAU / 4), .75)
+        elif v == 1: q |= 0; risco(q, -24, 0, 2, 0, 4, NOITE); estrela(q, 2, 0, 8.5, k * TAU / 20, OURO)
+        else: q = chama(8, 18, MALDITO, k); ponto(q, 2, 2.4, 1.7, '0A0614'); ponto(q, 2, -2.4, 1.7, '0A0614')
+        orb.append(q)
+    met = []
+    for k in range(4): q = chama(16, 28, NOITE if v == 1 else c, k); v == 1 and estrela(q, 2, 0, 16, k * TAU / 20, OURO); met.append(q)
+    brasa = []
+    for k in range(4): q = novo(); (estrela(q, 0, 0, 5 - k, k * .4, OURO, 4) if v == 1 else ponto(q, 0, 0, 3.2 - k * .9, c[3 - k])); brasa.append(q)
+    fumo = []
+    for k in range(5):
+        q = novo(); rnd = np.random.default_rng(3)
+        for i in range(6): x, y = rnd.uniform(-9, 9) * (1 + k * .15), rnd.uniform(-9, 9) * (1 + k * .15); (estrela(q, x, y, 5.5 - k, k * .5 + i, OURO if i % 2 else NOITE, 4) if v == 1 else ponto(q, x, y, (7 - 1.4 * k) * rnd.uniform(.6, 1), c[max(0, 2 - k // 2)]))
+        fumo.append(q)
+    bomba = estouro(7, 38, c, 9, 9)
+    for k, q in enumerate(bomba):
+        for i in range(7): z = i * TAU / 7 + .3; d = 38 * (1 - (1 - (k + 1) / 7) ** 2); k < 6 and estrela(q, d * math.cos(z), d * math.sin(z), 9 - k * 1.2, z + k * .3, OURO if v == 1 else c)
+    fim = [desfaz(selo(23 + 4 * k, 1, 1, .2 * k, **k_), 5)[k] for k in range(4)]
+    aura = flutua(8, c, 5 + v, lambda q, x, y, s, r, cc: s > .3 and (pagina(q, x, y, r * .4, .32 * s) if v == 0 else estrela(q, x, y, 3.8 * s, r, OURO) if v == 1 else ponto(q, x, y, 2 * s, cc[1 + int(s * 1.4)])), 5)
+    return [s, orb, met, brasa, fumo, bomba, fim, brilho(15, f if v < 2 else c, (3, 5, 3)[v]), brilho(13, c, 3), aura, poeira(c[:3], 2)]
+
+
+def livro_aberto(q, x, y, e, c):
+    for s in (1, -1):
+        poli(q, [(x, y - 9 * e), (x + s * 21 * e, y - 4 * e), (x + s * 21 * e, y + 15 * e), (x, y + 10 * e)], c[0]); poli(q, [(x, y - 7 * e), (x + s * 19 * e, y - 2 * e), (x + s * 19 * e, y + 15 * e), (x, y + 10 * e)], 'FFF0CC')
+        for k in range(3): poli(q, [(x + s * 4 * e, y + (6 - 5 * k) * e), (x + s * 15 * e, y + (9 - 5 * k) * e), (x + s * 15 * e, y + (7.6 - 5 * k) * e), (x + s * 4 * e, y + (4.6 - 5 * k) * e)], c[1])
+    poli(q, [(x - 1.2 * e, y - 9 * e), (x + 1.2 * e, y - 9 * e), (x + 1.2 * e, y + 11 * e), (x - 1.2 * e, y + 11 * e)], 'F2C14E')
+
+
+def olho(q, x, y, r, p=0):
+    m = np.abs(Y - y) < r * .62 * np.clip(1 - ((X - x) / r) ** 2, 0, 1); q[m] = rgb('FFE0C0'); ponto(q, x, y, r * (.42 + .08 * p), 'FF3B3B'); ponto(q, x, y, r * .2, '0A0614')
 
 
 # ------------------------------------------------------------------ Rin
@@ -309,6 +424,86 @@ def livro():
     q[46:48, 47:50] = rgb('FFF6E0'); return q
 
 
+def machado_evo(q, v, e=1.0):
+    u, w = X / e, Y / e
+    def cabo(x0, x1): q[(np.abs(w) < 2.6) & (u > x0) & (u < x1)] = rgb('1A1830'); q[(np.abs(w) < 1.6) & (u > x0 + 1) & (u < x1 - 1)] = rgb(('2F6B62', '7C93B5', '5A3C8A')[v])
+    if v == 0:                                                              # lua crescente
+        cabo(-22, 6); d1, d2 = np.hypot(u - 6, w), np.hypot(u - .5, w); m = (d1 < 20) & (d2 > 14.5); q[m] = rgb(AURORA[0]); m &= d1 < 19; q[m] = rgb(AURORA[1]); q[m & (d1 > 14)] = rgb(AURORA[2]); q[m & (d1 > 17)] = rgb(AURORA[3])
+        ponto(q, 4 * e, 0, 4 * e, AURORA[0]); ponto(q, 4 * e, 0, 2.8 * e, 'FFF7C2')
+    elif v == 1:                                                            # floco de neve
+        cabo(-22, 8)
+        for i in range(6):
+            z = i * TAU / 6; cx, cy = 7 * e, 0
+            poli(q, [(cx + a, cy + b) for a, b in gira([(0, -2.6 * e), (13 * e, -2.2 * e), (18 * e, 0), (13 * e, 2.2 * e), (0, 2.6 * e)], z)], NEVE[0]); poli(q, [(cx + a, cy + b) for a, b in gira([(0, -1.4 * e), (13 * e, -1.1 * e), (16.5 * e, 0), (13 * e, 1.1 * e), (0, 1.4 * e)], z)], NEVE[3])
+            for s in (1, -1): poli(q, [(cx + a, cy + b) for a, b in gira([(6 * e, 0), (12.5 * e, s * 6.5 * e), (9.5 * e, 0)], z)], NEVE[2])
+        ponto(q, 7 * e, 0, 4 * e, NEVE[1]); ponto(q, 7 * e, 0, 2.4 * e, 'FFFFFF')
+    else:                                                                   # duas cabecas, uma de cada cor
+        cabo(-16, 16)
+        for s, c in ((1, GELO), (-1, GEMEO)):
+            for t in (1, -1):
+                a, b = u * s - 14, w * t; f = np.hypot(a, b - 1); m = (b > 1.2) & (f < 15) & (np.hypot(a - 14, b - 8) > 8) & (np.hypot(a + 14, b - 8) > 8); q[m] = rgb(c[0]); m &= f < 14; q[m] = rgb(c[1]); q[m & (f > 9)] = rgb(c[2]); q[m & (f > 12)] = rgb(c[3])
+            ponto(q, s * 14 * e, 0, 3 * e, c[0]); ponto(q, s * 14 * e, 0, 2 * e, c[3])
+    return q
+
+
+def rin_evo(v):
+    c = (AURORA, NEVE, GEMEO)[v]; eixo, vento, cacos = [], [], []
+    for k in range(4):
+        q = novo()
+        for j in range(2 if v != 1 else 3): n = 2 if v != 1 else 3; corte(q, (25, 24, 27)[v], .15 + j * TAU / n + (2.2, 1.2, 1.7)[v], .15 + j * TAU / n, (7, 4, 6)[v] - k % 2, (c if v != 2 or j else GELO)[:3], -1)
+        faiscas(q, (2, 6, 2)[v], 27, 1.5, c, 20 + k); machado_evo(q, v, .8); eixo.append(q)
+    for k in range(5):
+        q = novo()
+        if v == 1:
+            for i in range(5): z = i * TAU / 5 + k * .2; ponto(q, (10 + 3 * k) * math.cos(z), (10 + 3 * k) * math.sin(z), 2.4 - k * .45, NEVE[2 + i % 2])
+        else:
+            for j in range(2): corte(q, 22 - k, -k * .5 + j * math.pi + (2.4 if v == 0 else 1.4), -k * .5 + j * math.pi, 5 - .8 * k, (c if j or v == 0 else GELO)[:3], -1, .16 * k)
+        vento.append(q)
+    def cristal(q, x, y, a, t):
+        if v == 1:
+            for i in range(3): z = a + i * math.pi / 3; risco(q, x - t * .8 * math.cos(z), y - t * .8 * math.sin(z), x + t * .8 * math.cos(z), y + t * .8 * math.sin(z), 1.7, NEVE)
+        else: poli(q, gira([(-t * .7, 0), (0, -t * .42), (t, 0), (0, t * .42)], a, x, y), c[0]); poli(q, gira([(-t * .5, 0), (0, -t * .26), (t * .8, 0), (0, t * .26)], a, x, y), c[2]); poli(q, gira([(-t * .4, .5), (t * .7, .5), (0, t * .24)], a, x, y), c[3])
+    for k in range(3): q = novo(); cristal(q, 0, 0, k * .35 if v == 1 else 0, 9); cacos.append(q)
+    quebra = estouro(7, 34, c, 15, 10)
+    for k, q in enumerate(quebra):
+        for i in range(6): a = i * TAU / 6 + .2; d = 34 * (1 - (1 - (k + 1) / 7) ** 2); k < 6 and cristal(q, d * math.cos(a), d * math.sin(a), a, 9 - k)
+    aura = flutua(8, c, 8 + v, lambda q, x, y, s, r, cc: s > .3 and (cristal(q, x, y, r, 4.5 * s) if v else ponto(q, x, y, 1.9 * s, cc[1 + int(s * 2.4)])), 6)
+    return [eixo, vento, cacos, quebra, brilho(18, c, (3, 3, 2)[v]), brilho(12, c, 3), aura, poeira(c[:3], 2)]
+
+
+def katana_evo(v):
+    q = novo()
+    if v < 2:
+        c, L = ((SAKURA, 17), (VAZIO, 23))[v]
+        for x in range(-14, L):
+            y = round(((x + 14) / 31) ** 2 * 3); h = (4 if v else 3) if x < L - 3 else L - x
+            for d in range(h): q[47 - y + d, 47 + x] = rgb((c[3], c[2], c[1])[min(d, 2)] if v == 0 else (VAZIO[2], '150A28', '0A0614', '0A0614')[d])
+        q[47:50, 21:31] = rgb(('5E1230', '0A0614')[v]); q[48, 22:31:3] = rgb(c[2])
+        if v == 0: flor(q, -15.5, -1, .3, 7, SAKURA)
+        else: q[43:54, 31:33] = rgb('6A34CC'); q[45:52, 32] = rgb('BE94FF')
+    else:                                                                   # duas espadas
+        for s, c in ((1, OURO), (-1, ACO)):
+            a = s * .16; lamina(q, 6, s * 4, a, 17, c); poli(q, gira([(-21, -1.3), (-11, -1.3), (-11, 1.3), (-21, 1.3)], a, 6, s * 4), '5E1230')
+    return q
+
+
+def livro_evo(v):
+    q = novo()
+    if v == 0: livro_aberto(q, 0, -2, .62, VERDE); return q
+    c, borda = ((NOITE, 'FFE07A'), (['1A0509', '3A0A14', 'B3122F', 'FF5A4E'], 'B3122F'))[v - 1]
+    q[37:57, 39:57] = rgb('0A0614'); q[38:56, 40:56] = rgb(c[0] if v == 1 else c[1]); q[38:56, 40:42] = rgb(c[1] if v == 1 else c[0]); q[39:55, 55:57] = rgb('FFF0CC')
+    for y, x in ((38, 43), (38, 54), (55, 43), (55, 54)): q[y, x] = rgb(borda)
+    if v == 1: estrela(q, 1, .5, 6.5, math.pi / 2, OURO)
+    else: olho(q, 1, .5, 6); q[43, 46:52] = rgb('FF5A4E'); q[52, 46:52] = rgb('FF5A4E')
+    return q
+
+
+for v in range(3):
+    for nome, arma, f in (('ronin', katana_evo(v), ronin_evo), ('andarilho', livro_evo(v), andarilho_evo), ('ninja-gelo', machado_evo(novo(), v), rin_evo)):
+        recorta(arma).save(P / nome / f'gun-{v}.png'); linhas = f(v); s = np.zeros((N * len(linhas), N * 8, 4), np.uint8)
+        for y, l in enumerate(linhas):
+            for x, q in enumerate(l): s[y * N:y * N + N, x * N:x * N + N] = q
+        Image.fromarray(s).save(P / nome / f'fx-{v}.png')
 for nome, a in (('ronin', katana()), ('andarilho', livro()), ('ninja-gelo', machado(novo())[24:72, :, :])): recorta(a).save(P / nome / 'gun.png')
 for nome, f in (('ronin', ronin), ('andarilho', andarilho), ('ninja-gelo', rin)):
     linhas = f(); s = np.zeros((N * len(linhas), N * 8, 4), np.uint8)

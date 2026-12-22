@@ -23,9 +23,7 @@ final class Updater {
         int v = Integer.parseInt(l[0]), size = Integer.parseInt(l[1]);
         if (v <= mine || Integer.parseInt(l[3]) != game || v == number(new File(dir, "active")) || v == number(new File(dir, "bad"))) return null;
         byte[] so = Menu.fetch(site + "libmodleve.so", 8 << 20);
-        StringBuilder h = new StringBuilder();
-        for (byte b : MessageDigest.getInstance("SHA-256").digest(so)) h.append(String.format("%02x", b));
-        if (so.length != size || !h.toString().equals(l[2])) throw new IOException("arquivo");
+        if (so.length != size || !sha(so).equals(l[2])) throw new IOException("arquivo");
         dir.mkdirs();
         int old = number(new File(dir, "active"));
         File f = new File(dir, "libmod-" + v + ".so");
@@ -39,6 +37,12 @@ final class Updater {
             if (n.startsWith("libmod-") && !n.equals("libmod-" + v + ".so") && !n.equals("libmod-" + old + ".so")) o.delete();
         }
         return "Mod Leve " + v + " está pronto. " + l[5];
+    }
+
+    static String sha(byte[] data) throws java.security.GeneralSecurityException {
+        StringBuilder h = new StringBuilder();
+        for (byte b : MessageDigest.getInstance("SHA-256").digest(data)) h.append(String.format("%02x", b));
+        return h.toString();
     }
 
     static boolean verify(byte[] data, byte[] sig) throws Exception {

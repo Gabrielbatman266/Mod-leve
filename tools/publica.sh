@@ -4,6 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ./build.sh
+tools/lista.sh
 mkdir -p update && cp out/libmodleve.so update/
 printf '%s\n%s\n%s\n%s\n' "$(cat VERSION)" "$(stat -c %s update/libmodleve.so)" "$(sha256sum update/libmodleve.so | cut -d' ' -f1)" "${JOGO:-859}" > build/dados
 sig=$(openssl dgst -sha256 -sign <(openssl pkcs12 -in "$CHAVE" -nocerts -nodes -passin "pass:$SENHA" 2>/dev/null) build/dados | base64 -w0)

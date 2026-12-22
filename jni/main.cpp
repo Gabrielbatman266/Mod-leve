@@ -54,6 +54,7 @@ struct Method { void *methodPointer; void *virtualMethodPointer; void *invoker; 
   X(Obj, il2cpp_object_new, (Klass)) \
   X(Obj, il2cpp_array_new, (Klass, uintptr_t)) \
   X(void, il2cpp_field_static_get_value, (Field, void *)) \
+  X(void, il2cpp_field_static_set_value, (Field, void *)) \
   X(void, il2cpp_runtime_class_init, (Klass)) \
   X(void *, il2cpp_class_get_type, (Klass)) \
   X(Obj, il2cpp_type_get_object, (void *)) \
@@ -132,6 +133,8 @@ API(X)
   C(SpriteFX, CS, "flanne", "SpriteFX") \
   C(TimeToLive, CS, "flanne", "TimeToLive") \
   C(CharacterEntry, CS, "flanne.UI", "CharacterEntry") \
+  C(GunEntry, CS, "flanne.UI", "GunEntry") \
+  C(Loadout, CS, "flanne", "Loadout") \
   C(CharacterDescription, CS, "flanne.UI", "CharacterDescription") \
   C(Toggle, UG, "UnityEngine.UI", "Toggle") \
   C(Image, UG, "UnityEngine.UI", "Image") \
@@ -218,6 +221,9 @@ CLASSES(C)
   F(ObjectPooler, Release, 1, "Transform") \
   F(ObjectPooler, GetNearEnmey, 1, "Transform") \
   F(GameObject, get_activeSelf, 0, "") \
+  F(GameObject, get_activeInHierarchy, 0, "") \
+  F(Toggle, set_isOn, 1, "Boolean") \
+  F(Image, set_preserveAspect, 1, "Boolean") \
   F(UObject, set_name, 1, "String") \
   F(Transform, get_position, 0, "") \
   F(Transform, set_position, 1, "Vector3") \
@@ -256,7 +262,7 @@ METHODS(F)
   D(PowerupGenerator, powerupTreePoolProfile) D(PowerupGenerator, profile) \
   D(PowerupGenerator, devilDealProfile) D(PowerupGenerator, characterPool) \
   D(PowerupPoolProfile, powerupPool) D(PowerupTreePoolProfile, powerupPoolProfile) \
-  D(GameTimer, SharedInstance) D(ObjectPooler, SharedInstance) D(TitleScreenController, characterSelectMenu) \
+  D(GameTimer, SharedInstance) D(ObjectPooler, SharedInstance) D(TitleScreenController, characterSelectMenu) D(TitleScreenController, gunSelectMenu) D(Loadout, GunSelection) \
   D(CharacterDescription, nameTMP) D(CharacterDescription, descriptionTMP) \
   D(PlayerController, playerAnimator) D(PlayerController, moveVec) D(GunEvolution, gunData) D(Gun, _shotTimer) \
   D(CharacterData, portrait) D(BaseStaticData, nameStringID) D(BaseStaticData, descriptionStringID) \
@@ -618,11 +624,9 @@ struct Pack {
     float fxPpu = 32;
     std::vector<std::pair<int, int>> fx[6];        // bala, disparo, aura, rastro, icones, impacto
     std::map<int, uintptr_t> fxFrames;
-    bool fxLoaded = false;
-    uintptr_t fxTex = 0;
-    int fxW = 0, fxH = 0;
+    struct Sheet { bool loaded; uintptr_t tex; int w, h; } sheet[4] = {};         // visual: 0 = normal, 1 a 3 = evolucoes
     std::map<int, uintptr_t> frames;               // quadro -> Sprite
-    uintptr_t tex = 0, gunSprite = 0;
+    uintptr_t tex = 0, gunSprite[4] = {};
 };
 static std::vector<Pack> gPacks, gPacksNew;        // gPacksNew: lido pelo menu, protegido por gMx
 static std::atomic<bool> gPacksReady{false};
@@ -827,12 +831,19 @@ static void animatePack(Obj player, Obj health) {
 }
 
 // troca o desenho da arma no modelo copiado
-static void dressGun(Pack &p, Obj model) {
-    if (!p.gunSprite) {
+static Obj gunLook(Pack &p, int skin) {            // desenho da arma; cada evolucao tem o seu
+    if (skin < 0 || skin > 3) skin = 0;
+    uintptr_t &g = p.gunSprite[skin];
+    if (!g) {
         int w = 0, h = 0;
-        if (Obj t = loadTexture(p.dir + "/gun.png", w, h)) if (Obj s = makeSprite(t, 0, 0, w, h, p.gunPpu)) p.gunSprite = il2cpp_gchandle_new(s, false);
+        std::string file = skin ? "/gun-" + std::to_string(skin - 1) + ".png" : "/gun.png";
+        if (Obj t = loadTexture(p.dir + file, w, h)) if (Obj s = makeSprite(t, 0, 0, w, h, p.gunPpu)) g = il2cpp_gchandle_new(s, false);
+        if (!g && skin) return gunLook(p, 0);
     }
-    Obj s = p.gunSprite ? il2cpp_gchandle_get_target(p.gunSprite) : nullptr;
+    return g ? il2cpp_gchandle_get_target(g) : nullptr;
+}
+static void dressGun(Pack &p, Obj model, int skin) {
+    Obj s = gunLook(p, skin);
     if (!s) return;
     for (Obj an : parts(model, kAnimator)) {
         enable(an, false);
@@ -843,24 +854,29 @@ static void dressGun(Pack &p, Obj model) {
 
 // ---------------------------------------------------------------- efeitos dos pacotes
 enum { FX_BULLET, FX_SHOT, FX_AURA, FX_TRAIL, FX_ICON, FX_HIT };
-struct Live { uintptr_t go, tr, sr; Pack *p; const Frames *f; int64_t start; int ms, shown; bool loop, busy; };
+struct Live { uintptr_t go, tr, sr; Pack *p; const Frames *f; int64_t start; int ms, shown, skin; bool loop, busy; };
 static std::vector<Live> gLive;                    // objetos de efeito, reaproveitados
 static uintptr_t gFxMold;                          // clarao de tiro do jogo, limpo, usado como molde
 static int64_t gTrailAt;
 static bool gShotNow;
 
-static Obj fxFrame(Pack &p, std::pair<int, int> f) {
-    uintptr_t &slot = p.fxFrames[f.second * 256 + f.first];
+static Obj fxFrame(Pack &p, std::pair<int, int> f, int skin = 0) {
+    if (skin < 0 || skin > 3) skin = 0;
+    uintptr_t &slot = p.fxFrames[skin * 65536 + f.second * 256 + f.first];
     if (slot) return il2cpp_gchandle_get_target(slot);
-    if (!p.fxLoaded) {
-        p.fxLoaded = true;
-        if (Obj t = loadTexture(p.dir + "/fx.png", p.fxW, p.fxH)) p.fxTex = il2cpp_gchandle_new(t, false);
+    auto &t = p.sheet[skin];
+    if (!t.loaded) {
+        t.loaded = true;
+        if (Obj x = loadTexture(p.dir + (skin ? "/fx-" + std::to_string(skin - 1) + ".png" : "/fx.png"), t.w, t.h)) t.tex = il2cpp_gchandle_new(x, false);
     }
-    if (!p.fxTex || (f.first + 1) * p.fxw > p.fxW || (f.second + 1) * p.fxh > p.fxH) return nullptr;
-    Obj s = makeSprite(il2cpp_gchandle_get_target(p.fxTex), f.first * p.fxw, p.fxH - (f.second + 1) * p.fxh, p.fxw, p.fxh, p.fxPpu);
+    if (!t.tex || (f.first + 1) * p.fxw > t.w || (f.second + 1) * p.fxh > t.h) return skin ? fxFrame(p, f, 0) : nullptr;
+    Obj s = makeSprite(il2cpp_gchandle_get_target(t.tex), f.first * p.fxw, t.h - (f.second + 1) * p.fxh, p.fxw, p.fxh, p.fxPpu);
     if (s) slot = il2cpp_gchandle_new(s, false);
     return s;
 }
+static std::string packIdOf(const std::string &key);
+static int evoOf(const std::string &key);
+static int skinOf(const Pack &p) { return packIdOf(gGunKey) == p.id ? evoOf(gGunKey) + 1 : 0; }      // visual da arma que esta na mao
 
 // copia a bala do jogo (mantem dano, colisao e fogo/vento) com outro desenho
 static void scaleTo(Obj tr, float k) { float v[3] = {k, k, 1}; void *a[] = {v}; call(mTransform_set_localScale1, tr, a); }
@@ -921,12 +937,13 @@ static Live *play(Pack &p, const Frames &f, V3 pos, V4 rot, int ms, bool loop, f
         if (!go) return nullptr;
         auto r = parts(go, kSpriteRenderer);
         if (r.empty()) return nullptr;
-        gLive.push_back({il2cpp_gchandle_new(go, false), il2cpp_gchandle_new(call(mGameObject_get_transform0, go), false), il2cpp_gchandle_new(r[0], false), nullptr, nullptr, 0, 0, 0, false, false});
+        gLive.push_back({il2cpp_gchandle_new(go, false), il2cpp_gchandle_new(call(mGameObject_get_transform0, go), false), il2cpp_gchandle_new(r[0], false), nullptr, nullptr, 0, 0, 0, 0, false, false});
         l = &gLive.back();
     }
-    Obj s = fxFrame(p, f[0]), tr = il2cpp_gchandle_get_target(l->tr), sr = il2cpp_gchandle_get_target(l->sr);
+    int skin = skinOf(p);
+    Obj s = fxFrame(p, f[0], skin), tr = il2cpp_gchandle_get_target(l->tr), sr = il2cpp_gchandle_get_target(l->sr);
     if (!s) return nullptr;
-    l->p = &p; l->f = &f; l->start = nowMs(); l->ms = ms; l->shown = 0; l->loop = loop; l->busy = true;
+    l->p = &p; l->f = &f; l->start = nowMs(); l->ms = ms; l->shown = 0; l->skin = skin; l->loop = loop; l->busy = true;
     callO(mSpriteRenderer_set_sprite1, sr, s);
     callI(mRenderer_set_sortingOrder1, sr, order);
     scaleTo(tr, size);
@@ -941,7 +958,7 @@ static void runFx(Obj player, Obj gun, Obj health, bool paused) {
     static std::string last;
     Pack *hero = !gLook.empty() && gLook[0] == '@' ? packById(gLook.substr(1)) : nullptr;
     Pack *weapon = !gGunKey.empty() && gGunKey[0] == '#' ? packById(packIdOf(gGunKey)) : nullptr;
-    if (last != gLook) { stopFx(); last = gLook; }
+    if (last != gLook + gGunKey) { stopFx(); last = gLook + gGunKey; }         // evoluiu ou trocou: a aura muda junto
     if ((!hero && !weapon) || !gFxMold) { gShotNow = false; return; }
     if (paused) return;
     if (callV<int32_t>(mHealth_get_HP0, health, 1) <= 0) { stopFx(); return; }
@@ -970,7 +987,7 @@ static void runFx(Obj player, Obj gun, Obj health, bool paused) {
         k %= l.f->size();
         if ((int)k == l.shown) continue;
         l.shown = k;
-        if (Obj s = fxFrame(*l.p, (*l.f)[k])) callO(mSpriteRenderer_set_sprite1, il2cpp_gchandle_get_target(l.sr), s);
+        if (Obj s = fxFrame(*l.p, (*l.f)[k], l.skin)) callO(mSpriteRenderer_set_sprite1, il2cpp_gchandle_get_target(l.sr), s);
     }
 }
 
@@ -1113,7 +1130,7 @@ static void show(Pack &p, Shot &s, int look, V3 at, float ang, float size, float
     int n = d.f.size(), k = (int)(s.age * 1000 / d.ms);
     if (k >= n) k = d.from < 0 ? n - 1 : d.from + (k - d.from) % (n - d.from);
     int id = look * 100 + k;
-    if (id != s.shown) if (Obj f = fxFrame(p, d.f[k])) { s.shown = id; callO(mSpriteRenderer_set_sprite1, sr, f); }
+    if (id != s.shown) if (Obj f = fxFrame(p, d.f[k], skinOf(p))) { s.shown = id; callO(mSpriteRenderer_set_sprite1, sr, f); }
     scaleTo(art, size / fmaxf(.05f, s.size));
     place(art, at, spin(ang));
     if (!d.ghost.empty() && (s.ghost += dt) * 1000 >= d.every) { s.ghost = 0; play(p, d.ghost, at, spin(ang), d.ghostMs, false, size, 1); }
@@ -1478,7 +1495,7 @@ static Fused *buildFused(const std::string &key) {
     Obj pool = getStatic<Obj>(kObjectPooler, fObjectPooler_SharedInstance);
     Obj model = nullptr;
     if (!pack) model = fuseModels(ga, gb);
-    else if (Obj h = holder()) if ((model = cloneUnder(get<Obj>(ga, fGunData_model), call(mGameObject_get_transform0, h)))) makeMold(model), dressGun(*pack, model);
+    else if (Obj h = holder()) if ((model = cloneUnder(get<Obj>(ga, fGunData_model), call(mGameObject_get_transform0, h)))) makeMold(model), dressGun(*pack, model, evoOf(key) + 1);
     if (!model || !pool) return nullptr;
     void *ca[] = {ga};
     Obj data = call(mUObject_Instantiate1, nullptr, ca);
@@ -1642,6 +1659,123 @@ static Obj packData(Pack &p) {
     gClones[p.id] = il2cpp_gchandle_new(d, false);
     return d;
 }
+// ---------------- armas novas e evolucoes na tela de escolher arma
+struct TitleGun { std::string key; uintptr_t data, toggle; bool on; };
+static std::vector<TitleGun> gTitleGuns;
+static std::map<std::string, uintptr_t> gGunClones; // "#id" ou "#id!n" -> ficha mostrada no menu; dura ate fechar o jogo
+static uintptr_t gGunMenu;
+static std::string gPick, gCfgGun;                 // escolha do menu nesta partida e a arma do "Criar heroi" naquele momento
+static bool gPickDone;
+static std::string gWantGun, gAutoGun;             // heroi que ainda vai receber a arma dele / heroi que ja recebeu
+
+// ficha so para o menu: um revolver com nome e numeros da arma nova; na partida ela vira a arma de verdade
+static Obj gunCard(Pack &p, int evo) {
+    std::string key = "#" + p.id + (evo < 0 ? "" : "!" + std::to_string(evo));
+    auto it = gGunClones.find(key);
+    if (it != gGunClones.end()) return il2cpp_gchandle_get_target(it->second);
+    Obj base = nullptr;
+    for (Obj g : allOf(kGunData)) if (asset(g) == p.base) { base = g; break; }
+    void *a[] = {base};
+    Obj d = base ? call(mUObject_Instantiate1, nullptr, a) : nullptr;
+    if (!d) return nullptr;
+    callI(mUObject_set_hideFlags1, d, 61);
+    Mec m = p.mec;
+    if (evo >= 0) applyOps(m, p.evos[evo].ops);
+    put<float>(d, fGunData_damage, M(m, "dano"));
+    put<float>(d, fGunData_shotCooldown, clampf(M(m, "intervalo"), .04f, 5));
+    put<int32_t>(d, fGunData_maxAmmo, (int)clampf(M(m, "pente"), 1, 400));
+    put<float>(d, fGunData_reloadDuration, clampf(M(m, "recarga"), .1f, 10));
+    put<int32_t>(d, fGunData_numOfProjectiles, (int)clampf(M(m, "tiros"), 1, 20));
+    std::string t = "modleve_menu_" + key;
+    putText(t, evo < 0 ? p.gun : p.evos[evo].name);
+    putText(t + "_d", evo < 0 ? p.gunDesc : u"Evolu\u00e7\u00e3o de " + p.gun + u". " + p.evos[evo].desc);
+    setKey(d, fBaseStaticData_nameStringID, t); setKey(d, fBaseStaticData_descriptionStringID, t + "_d");
+    gGunClones[key] = il2cpp_gchandle_new(d, false);
+    return d;
+}
+static std::string pickedGun() {                   // arma nova escolhida no menu, ou vazio
+    Obj d = getStatic<Obj>(kLoadout, fLoadout_GunSelection);
+    if (d) for (auto &c : gGunClones) if (il2cpp_gchandle_get_target(c.second) == d) return c.first;
+    return "";
+}
+static void clearTitleGuns() {
+    for (auto &t : gTitleGuns) { il2cpp_gchandle_free(t.data); il2cpp_gchandle_free(t.toggle); }
+    gTitleGuns.clear();
+}
+static void buildTitleGuns(Obj menu) {
+    static Field entryData = il2cpp_class_get_field_from_name(kGunEntry, "_data");
+    if (!entryData) return;
+    Obj src = nullptr;                             // botao modelo: um que nao esteja marcado
+    for (Obj e : parts(call(mComponent_get_gameObject0, menu), kGunEntry)) {
+        Obj go = call(mComponent_get_gameObject0, e);
+        auto t = parts(go, kToggle);
+        if (!t.empty() && !callV<uint8_t>(mToggle_get_isOn0, t[0], 1)) { src = go; break; }
+    }
+    if (!src) return;
+    Obj parent = call(mTransform_get_parent0, call(mGameObject_get_transform0, src));
+    int32_t at = 1;
+    for (auto &p : gPacks) if (p.type) for (int evo = -1; evo < (int)p.evos.size(); evo++) {
+        Obj d = gunCard(p, evo), go = d ? cloneUnder(src, parent) : nullptr;
+        if (!go) continue;
+        auto e = parts(go, kGunEntry), t = parts(go, kToggle), an = parts(go, kAnimator);
+        if (e.empty() || t.empty()) { setActive(go, false); continue; }
+        putRef(e[0], entryData, d);
+        if (!an.empty()) {
+            enable(an[0], false);
+            auto im = parts(call(mComponent_get_gameObject0, an[0]), kImage);
+            Obj pic = gunLook(p, evo + 1);
+            if (!im.empty() && pic) {
+                callO(mImage_set_sprite1, im[0], pic);
+                uint8_t yes = 1;
+                void *k[] = {&yes};
+                call(mImage_set_preserveAspect1, im[0], k);
+            }
+        }
+        for (Obj x : parts(go, kTransform)) {      // marcas de vitoria sao da arma copiada
+            Obj g = call(mComponent_get_gameObject0, x);
+            std::string n = asset(g);
+            if (n.find("Victories") != std::string::npos || n.find("Highest") != std::string::npos) setActive(g, false);
+        }
+        callI(mTransform_SetSiblingIndex1, call(mGameObject_get_transform0, go), at++);
+        setActive(go, true);
+        gTitleGuns.push_back({"#" + p.id + (evo < 0 ? "" : "!" + std::to_string(evo)), il2cpp_gchandle_new(d, false), il2cpp_gchandle_new(t[0], false), false});
+    }
+}
+static void tickTitleGuns(Obj self) {
+    static int age = 0;
+    Obj menu = get<Obj>(self, fTitleScreenController_gunSelectMenu);
+    if (!menu) return;
+    if (!gGunMenu || il2cpp_gchandle_get_target(gGunMenu) != menu) {
+        if (gGunMenu) il2cpp_gchandle_free(gGunMenu);
+        gGunMenu = il2cpp_gchandle_new_weakref(menu, false);
+        clearTitleGuns();
+        gWantGun.clear(); gAutoGun.clear();
+        age = 0;
+    }
+    age++;
+    if (age >= 110 && age % 20 == 0 && gTitleGuns.empty() && !gPacks.empty() && age < 100000) buildTitleGuns(menu);
+    if (gTitleGuns.empty() || !callV<uint8_t>(mGameObject_get_activeInHierarchy0, call(mComponent_get_gameObject0, menu), 0)) return;
+    if (!gWantGun.empty()) {                       // heroi novo: a tela ja abre com a arma dele marcada, mas da para trocar
+        for (auto &g : gTitleGuns) if (g.key == "#" + gWantGun) {
+            uint8_t yes = 1;
+            void *a[] = {&yes};
+            call(mToggle_set_isOn1, il2cpp_gchandle_get_target(g.toggle), a);
+            gAutoGun = gWantGun;
+        }
+        gWantGun.clear();
+    }
+    for (auto &g : gTitleGuns) {
+        bool on = callV<uint8_t>(mToggle_get_isOn0, il2cpp_gchandle_get_target(g.toggle), 0), fresh = on && !g.on;
+        g.on = on;
+        if (!on) continue;
+        Obj d = il2cpp_gchandle_get_target(g.data);
+        if (getStatic<Obj>(kLoadout, fLoadout_GunSelection) != d) il2cpp_field_static_set_value(fLoadout_GunSelection, d);
+        if (!fresh) continue;
+        static Method *refresh = nullptr;          // painel com nome, texto e numeros
+        for (Klass k = il2cpp_object_get_class(menu); k && !refresh; k = il2cpp_class_get_parent(k)) refresh = findMethod(k, "RefreshDescription", 0, "");
+        call(refresh, menu);
+    }
+}
 static std::string packOf(Obj data) {
     for (auto &c : gClones) if (data && il2cpp_gchandle_get_target(c.second) == data) return c.first;
     return "";
@@ -1705,6 +1839,7 @@ static void tickTitle(Obj self) {
         bool on = callV<uint8_t>(mToggle_get_isOn0, il2cpp_gchandle_get_target(h.toggle), 0);
         bool fresh = on && !h.on;
         h.on = on;
+        if (fresh) { gWantGun = h.id; gAutoGun.clear(); }
         if (!p) continue;
         if (h.image && (on || fresh)) if (Obj f = frameOf(*p, p->walk[(nowMs() / 140) % p->walk.size()])) callO(mImage_set_sprite1, il2cpp_gchandle_get_target(h.image), f);
         if (!on || !(fresh || age % 10 == 0)) continue;
@@ -1739,8 +1874,11 @@ static void applyHero(Obj player, Obj gen, Obj gun, Obj ammo, Obj current) {
     std::string chosen = packOf(current);                                // escolhido na tela de selecao: vale mais que o "Criar heroi"
     if (Pack *p = chosen.empty() ? nullptr : packById(chosen)) {
         size_t c = p->powers.find(',');                                  // o primeiro poder ja veio na ficha
-        f = {"@" + p->id, "", p->gun.empty() ? "" : "#" + p->id, c == std::string::npos ? "" : p->powers.substr(c + 1)};
+        bool asked = gAutoGun == p->id;                                  // a arma dele ja veio marcada: se a pessoa trocou, vale a troca
+        f = {"@" + p->id, "", p->gun.empty() || asked ? "" : "#" + p->id, c == std::string::npos ? "" : p->powers.substr(c + 1)};
     }
+    if (!gPickDone) { gPickDone = true; gPick = pickedGun(); gCfgGun = split(cfg + "|||", '|')[2]; }
+    if (!gPick.empty() && split(cfg + "|||", '|')[2] == gCfgGun) f[2] = gPick;      // trocar a arma pelo menu MOD vale mais
     if (f[0] != gLook) {
         Obj c = current;
         for (auto &e : gHeroes) if (e.key == f[0]) c = il2cpp_gchandle_get_target(e.h);
@@ -1800,6 +1938,7 @@ static void resetCustom() {                        // partida nova: a cena antig
     if (gFxMold) il2cpp_gchandle_free(gFxMold);
     gFxMold = 0;
     gEquipped.clear();
+    gPickDone = false;
     gGunKey.clear(); gLook.clear(); gTint.clear(); gHeroGun.clear();
     gLastTimer = 0;
 }
@@ -2027,7 +2166,7 @@ static void hookLate(Obj self, Method *m) {
     if (il2cpp_object_get_class(self) != kTitleScreenController) return;
     static int wait = 0;                           // espera o jogo ler o progresso salvo
     if (wait < 90 && ++wait == 90) unlockAll();
-    if (wait >= 90) tickTitle(self);
+    if (wait >= 90) { tickTitle(self); tickTitleGuns(self); }
 }
 static UpdateFn gOrigUpdate;
 static void hookUpdate(Obj self, Method *m) {
