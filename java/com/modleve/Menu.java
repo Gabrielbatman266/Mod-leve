@@ -680,8 +680,12 @@ public final class Menu extends FrameLayout {
             for (Item i : parse(0)) if (i.cat == cat) powerups.data.add(i);
             if (gunCat == 0) for (Item i : parse(2)) { i.cat = FUSION; i.repeat = true; guns.data.add(i); }
             else if (gunCat == 1) for (Item i : parse(4)) {
-                boolean up = i.cat == 1;
-                if (up && !i.key.equals(gunNow)) continue;          // upgrades so da arma que esta na mao
+                boolean up = i.cat == 1, evo = i.cat == 2;
+                if ((up || evo) && !i.key.split("!")[0].equals(gunNow.split("!")[0])) continue;     // so da arma que esta na mao
+                if (evo) {
+                    boolean on = i.key.equals(gunNow);
+                    i.name = "Evolução: " + i.name + (on ? "  (ativa)" : "");
+                }
                 if (up) i.name = "Upgrade: " + i.name + "  " + i.count + "/5";
                 i.cat = PACK;
                 i.repeat = !up;

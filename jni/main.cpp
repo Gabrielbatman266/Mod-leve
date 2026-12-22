@@ -63,6 +63,7 @@ struct Method { void *methodPointer; void *virtualMethodPointer; void *invoker; 
   X(Obj, il2cpp_string_new, (const char *)) \
   X(Obj, il2cpp_string_new_utf16, (const uint16_t *, int32_t)) \
   X(Klass, il2cpp_class_get_parent, (Klass)) \
+  X(Klass, il2cpp_class_get_element_class, (Klass)) \
   X(int32_t, il2cpp_string_length, (Obj)) \
   X(uint16_t *, il2cpp_string_chars, (Obj)) \
   X(uint32_t, il2cpp_array_length, (Obj)) \
@@ -82,6 +83,7 @@ API(X)
 #define UI "UnityEngine.ImageConversionModule.dll"
 #define UG "UnityEngine.UI.dll"
 #define UJ "UnityEngine.AndroidJNIModule.dll"
+#define UP "UnityEngine.Physics2DModule.dll"
 
 #define CLASSES(C) \
   C(GameController, CS, "flanne.Core", "GameController") \
@@ -117,6 +119,13 @@ API(X)
   C(PointAtMouse, CS, "flanne", "PointAtMouse") \
   C(StateMachine, CS, "", "StateMachine") \
   C(TitleScreenController, CS, "flanne.TitleScreen", "TitleScreenController") \
+  C(Projectile, CS, "flanne", "Projectile") \
+  C(Physics2D, UP, "UnityEngine", "Physics2D") \
+  C(TagLayerUtil, CS, "", "TagLayerUtil") \
+  C(ProjectileFactory, CS, "flanne", "ProjectileFactory") \
+  C(ProjectileRecipe, CS, "flanne", "ProjectileRecipe") \
+  C(MoveComponent2D, CS, "flanne", "MoveComponent2D") \
+  C(LocalizationSystem, CS, "flanne", "LocalizationSystem") \
   C(ShopColors, CS, "flanne", "ShopColors") \
   C(SpriteFX, CS, "flanne", "SpriteFX") \
   C(TimeToLive, CS, "flanne", "TimeToLive") \
@@ -192,6 +201,18 @@ CLASSES(C)
   F(SpriteRenderer, set_sprite, 1, "Sprite") \
   F(StateMachine, LateUpdate, 0, "") \
   F(Gun, get_gunObj, 0, "") \
+  F(Gun, GetProjectileRecipe, 0, "") \
+  F(Ammo, GainAmmo, 1, "Int32") \
+  F(Ammo, get_amount, 0, "") \
+  F(Projectile, set_vector, 1, "Vector2") \
+  F(Projectile, OnTrigger, 2, "GameObject,Health") \
+  F(Physics2D, OverlapCircleAll, 3, "Vector2,Single,Int32") \
+  F(Projectile, set_size, 1, "Single") \
+  F(Projectile, set_angle, 1, "Single") \
+  F(ProjectileFactory, SpawnProjectile, 5, "ProjectileRecipe,Vector2,Vector3,Single,Boolean") \
+  F(ObjectPooler, Release, 1, "Transform") \
+  F(ObjectPooler, GetNearEnmey, 1, "Transform") \
+  F(GameObject, get_activeSelf, 0, "") \
   F(UObject, set_name, 1, "String") \
   F(Transform, get_position, 0, "") \
   F(Transform, set_position, 1, "Vector3") \
@@ -233,7 +254,11 @@ METHODS(F)
   D(GameTimer, SharedInstance) D(ObjectPooler, SharedInstance) D(TitleScreenController, characterSelectMenu) \
   D(CharacterDescription, nameTMP) D(CharacterDescription, descriptionTMP) \
   D(PlayerController, playerAnimator) D(PlayerController, moveVec) D(GunEvolution, gunData) D(Gun, _shotTimer) \
-  D(CharacterData, portrait) D(CharacterData, animController) D(CharacterData, passivePrefab) D(CharacterData, exclusivePowerups) \
+  D(CharacterData, portrait) D(BaseStaticData, nameStringID) D(BaseStaticData, descriptionStringID) \
+  D(TagLayerUtil, bulletAtkMask) D(Projectile, radiu) D(Projectile, move) D(Projectile, hitCollider) D(Projectile, isSecondary) D(Projectile, piercing) \
+  D(ProjectileFactory, SharedInstance) D(ProjectileRecipe, objectPoolTag) \
+  D(MoveComponent2D, _vector) D(MoveComponent2D, rotateTowardsMove) D(MoveComponent2D, drag) D(TimeToLive, lifetime) \
+  D(GunEvolution, icon) D(GunEvolution, nameStrID) D(GunEvolution, desStrID) D(GunEvolution, statChanges) D(GunEvolution, effects) D(CharacterData, animController) D(CharacterData, passivePrefab) D(CharacterData, exclusivePowerups) \
   D(GunData, model) D(GunData, gunshotSFX) D(GunData, damage) D(GunData, shotCooldown) D(GunData, maxAmmo) \
   D(GunData, reloadDuration) D(GunData, numOfProjectiles) D(GunData, spread) D(GunData, knockback) \
   D(GunData, projectileSpeed) D(GunData, bounce) D(GunData, piercing) D(GunData, bullet) D(GunData, isSummonGun)
@@ -562,7 +587,12 @@ static Obj fuseModels(Obj ga, Obj gb) {
 
 // ---------------------------------------------------------------- pacotes (herois e armas baixados do GitHub)
 struct Upgrade { std::u16string name, desc; std::string field; float val; int count; };
+typedef std::map<std::string, float> Mec;
+struct Evolution { std::u16string name, desc; std::string ops; std::pair<int, int> icon; };
 struct Pack {
+    int type = 0;                                  // 0 = bala comum; senao COMBO, SEAL, BOOMERANG
+    Mec mec;
+    std::vector<Evolution> evos;
     std::string id, dir;
     std::u16string name, credit, gun, gunDesc;
     std::string powers, base, bullets;
@@ -574,7 +604,7 @@ struct Pack {
     std::u16string text;
     int life = 0, fxw = 32, fxh = 32;
     float fxPpu = 32;
-    std::vector<std::pair<int, int>> fx[4];        // bala, disparo, aura, rastro
+    std::vector<std::pair<int, int>> fx[5];        // bala, disparo, aura, rastro, icones
     std::map<int, uintptr_t> fxFrames;
     bool fxLoaded = false;
     std::map<int, uintptr_t> frames;               // quadro -> Sprite
@@ -639,7 +669,18 @@ static bool parsePack(const std::string &dir, const std::string &id, Pack &p) {
         else if (k == "fx_tiro") p.fx[1] = frames(v);
         else if (k == "fx_aura") p.fx[2] = frames(v);
         else if (k == "fx_rastro") p.fx[3] = frames(v);
-        else if (k == "poderes") p.powers = v;
+        else if (k == "fx_icone") p.fx[4] = frames(v);
+        else if (k == "tipo") p.type = v == "combo" ? 1 : v == "selo" ? 2 : v == "bumerangue" ? 3 : 0;
+        else if (k == "mec") {
+            for (auto &q : split(v, ',')) if (size_t i = q.find('='); i != std::string::npos && i > 0) p.mec[q.substr(0, i)] = clampf(strtof(q.c_str() + i + 1, nullptr), -100000, 100000);
+        } else if (k == "melhoria" && p.ups.size() < 12) {
+            auto u = split(v, ';');
+            if (u.size() == 3) p.ups.push_back({utf8(u[0]), utf8(u[1]), u[2], 0, 0});
+        } else if (k == "evolucao" && p.evos.size() < 3) {
+            auto u = split(v, ';');
+            auto ic = u.size() == 4 ? frames(u[3]) : p.idle;
+            if (u.size() == 4 && !ic.empty()) p.evos.push_back({utf8(u[0]), utf8(u[1]), u[2], ic[0]});
+        } else if (k == "poderes") p.powers = v;
         else if (k == "arma") p.gun = utf8(v);
         else if (k == "arma_texto") p.gunDesc = utf8(v);
         else if (k == "arma_base") p.base = v;
@@ -653,23 +694,21 @@ static bool parsePack(const std::string &dir, const std::string &id, Pack &p) {
         else if (k == "dano") p.d.power = clampf(n, .1f, 20);
         else if (k == "ricochete") p.d.bounce = (int)clampf(n, 0, 20);
         else if (k == "perfurar") p.d.pierce = (int)clampf(n, 0, 99);
-        else if (k == "upgrade" && p.ups.size() < 9) {
-            auto u = split(v, ';');
-            if (u.size() == 4) p.ups.push_back({utf8(u[0]), utf8(u[1]), u[2], strtof(u[3].c_str(), nullptr), 0});
-        }
     }
     if (p.walk.empty()) p.walk = p.idle;
     if (p.shoot.empty()) p.shoot = p.idle;
     return !p.name.empty() && !p.idle.empty() && p.fw > 0 && p.fh > 0 && p.fw <= 512 && p.fh <= 512 && p.fxw > 0 && p.fxh > 0;
 }
 
-static void publishPacks(const std::vector<Pack> &v) {   // lista 4: armas novas e seus upgrades; id = pacote*10+upgrade
+static void publishPacks(const std::vector<Pack> &v) {   // lista 4: armas novas e seus upgrades; id = pacote*100 + 1.. melhoria, 50.. evolucao
     std::u16string s;
     for (size_t i = 0; i < v.size(); i++) {
         if (v[i].gun.empty()) continue;
-        s += num(i * 10) + u"\t0\t0\t1\t" + v[i].gun + u"\t" + v[i].gunDesc + u"\t" + wide("#" + v[i].id) + u"\n";
+        s += num(i * 100) + u"\t0\t0\t1\t" + v[i].gun + u"\t" + v[i].gunDesc + u"\t" + wide("#" + v[i].id) + u"\n";
         for (size_t j = 0; j < v[i].ups.size(); j++)
-            s += num(i * 10 + j + 1) + u"\t1\t" + num(v[i].ups[j].count) + u"\t1\t" + v[i].ups[j].name + u"\t" + v[i].ups[j].desc + u"\t" + wide("#" + v[i].id) + u"\n";
+            s += num(i * 100 + j + 1) + u"\t1\t" + num(v[i].ups[j].count) + u"\t1\t" + v[i].ups[j].name + u"\t" + v[i].ups[j].desc + u"\t" + wide("#" + v[i].id) + u"\n";
+        for (size_t j = 0; j < v[i].evos.size(); j++)
+            s += num(i * 100 + 50 + j) + u"\t2\t0\t1\t" + v[i].evos[j].name + u"\t" + v[i].evos[j].desc + u"\t" + wide("#" + v[i].id + "!" + std::to_string(j)) + u"\n";
     }
     { std::lock_guard<std::mutex> l(gMx); gList[4] = s; }
     gVersion++;
@@ -693,6 +732,7 @@ static void loadPacks(const std::string &dir) {          // chamado pelo menu
     gHeroDirty = true;
 }
 
+static std::string packIdOf(const std::string &key);
 static Pack *packById(const std::string &id) { for (auto &p : gPacks) if (p.id == id) return &p; return nullptr; }
 
 static Obj loadTexture(const std::string &path, int &w, int &h) {
@@ -807,6 +847,8 @@ static Obj dressBullet(Pack &p, Obj go, size_t i) {
     if (!c) return go;
     callO(mUObject_set_name1, c, il2cpp_string_new(("ModLeve-" + p.id + "-" + std::to_string(i)).c_str()));   // nome proprio na lista de balas
     for (Klass k : {kShopColors, kSpriteFX, kAnimator}) if (k) for (Obj x : parts(c, k)) enable(x, false);
+    if (p.type) for (Obj x : parts(c, kMoveComponent2D)) { put<uint8_t>(x, fMoveComponent2D_rotateTowardsMove, 0); put<float>(x, fMoveComponent2D_drag, 0); }
+    if (p.type) for (Obj x : parts(c, kTimeToLive)) put<float>(x, fTimeToLive_lifetime, 40);          // quem encerra a bala somos nos
     auto r = parts(c, kSpriteRenderer);
     float white[4] = {1, 1, 1, 1};
     void *w[] = {white};
@@ -859,7 +901,7 @@ static void stopFx() { for (auto &l : gLive) if (l.busy) { l.busy = false; setAc
 static void runFx(Obj player, Obj gun, Obj health, bool paused) {
     static std::string last;
     Pack *hero = !gLook.empty() && gLook[0] == '@' ? packById(gLook.substr(1)) : nullptr;
-    Pack *weapon = !gGunKey.empty() && gGunKey[0] == '#' ? packById(gGunKey.substr(1)) : nullptr;
+    Pack *weapon = !gGunKey.empty() && gGunKey[0] == '#' ? packById(packIdOf(gGunKey)) : nullptr;
     if (last != gLook) { stopFx(); last = gLook; }
     if ((!hero && !weapon) || !gFxMold) { gShotNow = false; return; }
     if (paused) return;
@@ -891,6 +933,406 @@ static void runFx(Obj player, Obj gun, Obj health, bool paused) {
     }
 }
 
+static void loadBullet(Obj data, const Bullet &b) {
+    putRef(data, fGunData_bullet, il2cpp_gchandle_get_target(b.go));
+    if (b.sfx) putRef(data, fGunData_gunshotSFX, il2cpp_gchandle_get_target(b.sfx));
+    put<float>(data, fGunData_damage, b.dmg);
+    put<float>(data, fGunData_projectileSpeed, b.speed);
+    put<float>(data, fGunData_knockback, b.kb);
+    put<int32_t>(data, fGunData_bounce, b.bounce);
+    put<int32_t>(data, fGunData_piercing, b.pierce);
+}
+
+static std::string gunKey(Obj data) {
+    for (auto &f : gFused) if (il2cpp_gchandle_get_target(f.second.data) == data) return f.first;
+    for (auto &e : gGuns) if (il2cpp_gchandle_get_target(e.h) == data) return e.key;
+    return "";
+}
+
+// ---------------------------------------------------------------- armas com funcionamento proprio
+// O tiro do jogo sai normalmente (municao, som e upgrades continuam valendo) e aqui a gente assume a direcao dele.
+enum { COMBO = 1, SEAL, BOOMERANG };
+struct Shot {
+    uintptr_t proj, go, tr;
+    int kind, step;                                // kind = desenho (quadro de fx_bala); step = fase do movimento
+    float age, next, ang, size, reach, sweep;      // reach: raio do dano; sweep: tempo ate varrer a area de novo
+    V3 pos, dir;
+    bool extra;                                    // nao foi um tiro da arma: nao devolve municao
+};
+static std::vector<Shot> gShots;
+static float gAimX = 1, gAimY = 0;
+static int gLastAmmo = -1;
+
+static float M(const Mec &m, const char *k) { auto i = m.find(k); return i == m.end() ? 0 : i->second; }
+
+// "dano*1.3,petalas+2,ondas=1"
+static void applyOps(Mec &m, const std::string &ops) {
+    for (auto &o : split(ops, ',')) {
+        size_t i = o.find_first_of("*+=");
+        if (i == std::string::npos || i == 0) continue;
+        float v = strtof(o.c_str() + i + 1, nullptr);
+        if (!std::isfinite(v)) continue;
+        float &x = m[o.substr(0, i)];
+        x = o[i] == '*' ? x * v : o[i] == '+' ? x + v : v;
+        x = clampf(x, -100000, 100000);
+    }
+}
+static int evoOf(const std::string &key) { size_t i = key.find('!'); return i == std::string::npos ? -1 : atoi(key.c_str() + i + 1); }
+static std::string packIdOf(const std::string &key) { return key.empty() || key[0] != '#' ? "" : key.substr(1, key.find('!') == std::string::npos ? key.npos : key.find('!') - 1); }
+
+static Mec mecOf(const Pack &p, int evo) {
+    Mec m = p.mec;
+    for (auto &u : p.ups) for (int i = 0; i < u.count; i++) applyOps(m, u.field);
+    if (evo >= 0 && evo < (int)p.evos.size()) applyOps(m, p.evos[evo].ops);
+    return m;
+}
+
+// escreve os numeros atuais na ficha da arma
+static void writeMec(Pack &p, const std::string &key, Fused &f) {
+    Obj data = il2cpp_gchandle_get_target(f.data);
+    if (!data || !p.type) return;
+    Mec m = mecOf(p, evoOf(key));
+    put<float>(data, fGunData_shotCooldown, clampf(M(m, "intervalo"), .04f, 5));
+    put<int32_t>(data, fGunData_maxAmmo, (int)clampf(M(m, "pente"), 1, 400));
+    put<float>(data, fGunData_reloadDuration, clampf(M(m, "recarga"), .1f, 10));
+    put<int32_t>(data, fGunData_numOfProjectiles, (int)clampf(M(m, "tiros"), 1, 20));
+    put<float>(data, fGunData_spread, clampf(M(m, "abertura"), 0, 360));
+    for (size_t i = 0; i < f.bullets.size(); i++) {
+        Bullet &b = f.bullets[i];
+        b.dmg = clampf(M(m, "dano"), .1f, 100000) * (p.type == COMBO && i == 2 ? fmaxf(1, M(m, "golpe3")) : 1);
+        b.speed = clampf(M(m, "velocidade"), 1, 60);
+        b.kb = clampf(M(m, "empurrao"), 0, 50);
+        b.pierce = (int)clampf(M(m, "perfurar"), 0, 999);
+        b.bounce = 0;
+    }
+    loadBullet(data, f.bullets[gBulletAt % f.bullets.size()]);
+}
+
+static std::string bulletTag(const Pack &p, int kind) { return "ModLeve-" + p.id + "-" + std::to_string(kind); }
+static V3 posOf(Obj tr) { return callV<V3>(mTransform_get_position0, tr, V3{}); }
+static void vel(Obj proj, float x, float y) { float v[2] = {x, y}; void *a[] = {v}; call(mProjectile_set_vector1, proj, a); }
+static void sizeOf(Shot &s, Obj proj, float size, float radius) {   // radius: alcance do dano em unidades do jogo
+    s.size = size;
+    s.reach = radius;
+    callF(mProjectile_set_size1, proj, size);
+    put<float>(proj, fProjectile_radiu, radius / fmaxf(.1f, size));
+}
+
+static Shot *track(Obj proj, int kind, bool extra) {
+    Obj go = proj ? call(mComponent_get_gameObject0, proj) : nullptr;
+    if (!go || gShots.size() >= 160) return nullptr;
+    Shot s{};
+    s.proj = il2cpp_gchandle_new(proj, false);
+    s.go = il2cpp_gchandle_new(go, false);
+    Obj t = call(mGameObject_get_transform0, go);
+    s.tr = il2cpp_gchandle_new(t, false);
+    s.kind = kind; s.extra = extra; s.pos = posOf(t);
+    struct { float x, y; } v = get<decltype(v)>(get<Obj>(proj, fProjectile_move), fMoveComponent2D__vector);
+    float l = sqrtf(v.x * v.x + v.y * v.y);
+    s.dir = l > .01f ? V3{v.x / l, v.y / l, 0} : V3{gAimX, gAimY, 0};
+    s.ang = atan2f(s.dir.y, s.dir.x);
+    gShots.push_back(s);
+    return &gShots.back();
+}
+static void forget(Shot &s) { il2cpp_gchandle_free(s.proj); il2cpp_gchandle_free(s.go); il2cpp_gchandle_free(s.tr); s.proj = 0; }
+static void release(Shot &s) {
+    Obj t = il2cpp_gchandle_get_target(s.tr), pool = getStatic<Obj>(kObjectPooler, fObjectPooler_SharedInstance);
+    if (t && pool) callO(mObjectPooler_Release1, pool, t);
+    forget(s);
+}
+
+static Shot *spawn(const Pack &p, Obj gun, int kind, V3 at, float ang, float dmg, float size, float radius) {
+    if (gShots.size() >= 110) return nullptr;      // sobra vaga para os tiros da propria arma (e poupa o celular)
+    Obj fac = getStatic<Obj>(kProjectileFactory, fProjectileFactory_SharedInstance), rec = call(mGun_GetProjectileRecipe0, gun);
+    if (!fac || !rec) return nullptr;
+    putRef(rec, fProjectileRecipe_objectPoolTag, il2cpp_string_new(bulletTag(p, kind).c_str()));
+    float dir[2] = {cosf(ang), sinf(ang)};
+    uint8_t sec = 1;
+    void *a[] = {rec, dir, &at, &dmg, &sec};
+    Shot *s = track(call(mProjectileFactory_SpawnProjectile5, fac, a), kind, true);
+    if (!s) return nullptr;
+    s->dir = {dir[0], dir[1], 0}; s->ang = ang;
+    sizeOf(*s, il2cpp_gchandle_get_target(s->proj), size, radius);
+    return s;
+}
+
+static bool nearest(Obj tr, V3 &out) {
+    Obj pool = getStatic<Obj>(kObjectPooler, fObjectPooler_SharedInstance);
+    void *a[] = {tr};
+    Obj t = pool ? call(mObjectPooler_GetNearEnmey1, pool, a) : nullptr;
+    if (!t) return false;
+    Obj go = call(mComponent_get_gameObject0, t);
+    if (!go || !callV<uint8_t>(mGameObject_get_activeSelf0, go, 0)) return false;
+    out = posOf(t);
+    return true;
+}
+static void steer(Shot &s, Obj proj, V3 at, V3 to, float speed, float turn, float dt) {
+    float want = atan2f(to.y - at.y, to.x - at.x), d = remainderf(want - s.ang, 2 * (float)M_PI);
+    s.ang += clampf(d, -turn * dt, turn * dt);
+    vel(proj, cosf(s.ang) * speed, sinf(s.ang) * speed);
+}
+static void turnTo(Obj proj, float ang) { callF(mProjectile_set_angle1, proj, ang * 57.29578f); }
+// leva ate um ponto pela velocidade, para o dano do jogo varrer o caminho
+static void goTo(Obj proj, V3 at, V3 to, float dt, float max) {
+    float k = 1 / fmaxf(.02f, dt * 1.6f), x = (to.x - at.x) * k, y = (to.y - at.y) * k, l = sqrtf(x * x + y * y);
+    if (l > max) { x *= max / l; y *= max / l; }
+    vel(proj, x, y);
+}
+static void hitAgain(Obj proj) {                   // libera os inimigos ja atingidos para um novo corte
+    Obj set = get<Obj>(proj, fProjectile_hitCollider);
+    if (!set) return;
+    static Klass k = nullptr;
+    static Method *clear = nullptr;
+    if (k != il2cpp_object_get_class(set)) { k = il2cpp_object_get_class(set); clear = findMethod(k, "Clear", 0, ""); }
+    call(clear, set);
+}
+
+// A bala comum so enxerga um inimigo por vez; os golpes grandes acertam todos na area (mesma receita do MultiProjectile do jogo).
+static void hitArea(Obj proj, Obj go, V3 at, float radius) {
+    Obj set = get<Obj>(proj, fProjectile_hitCollider);
+    if (!set) return;
+    static Klass k = nullptr;
+    static Method *has = nullptr, *add = nullptr;
+    if (k != il2cpp_object_get_class(set)) {
+        k = il2cpp_object_get_class(set);
+        has = findMethod(k, "Contains", 1, ""); add = findMethod(k, "Add", 1, "");
+    }
+    if (!has || !add) return;
+    float c[2] = {at.x, at.y};
+    int32_t mask = getStatic<int32_t>(kTagLayerUtil, fTagLayerUtil_bulletAtkMask);
+    void *a[] = {c, &radius, &mask};
+    for (Obj col : arr(call(mPhysics2D_OverlapCircleAll3, nullptr, a))) {
+        void *q[] = {col};
+        Obj known = call(has, set, q);
+        if (!known || *(uint8_t *)il2cpp_object_unbox(known)) continue;
+        call(add, set, q);
+        Obj target = call(mComponent_get_gameObject0, col);
+        auto hp = target ? parts(target, kHealth) : std::vector<Obj>{};
+        if (hp.empty()) continue;
+        void *h[] = {target, hp[0]};
+        call(mProjectile_OnTrigger2, proj, h);
+        if (!callV<uint8_t>(mGameObject_get_activeSelf0, go, 0)) return;          // acabou a perfuracao
+    }
+}
+
+static void endShots() { for (auto &s : gShots) if (s.proj) release(s); gShots.clear(); }
+
+static void runMec(Obj player, Obj gun, Obj ammo, Obj gunData, bool paused) {
+    static int64_t last = 0;
+    int64_t n = nowMs();
+    float dt = clampf((n - last) / 1000.f, .001f, .05f) * clampf(gSpeedSet, .1f, 5);
+    last = n;
+    Pack *p = packById(packIdOf(gGunKey));
+    if (!p || !p->type || gunKey(gunData) != gGunKey) { if (!gShots.empty()) endShots(); gLastAmmo = -1; return; }
+    if (paused) return;
+    Mec m = mecOf(*p, evoOf(gGunKey));
+    V3 me = posOf(call(mComponent_get_transform0, player));
+    float size = clampf(M(m, "tamanho"), .3f, 6), speed = clampf(M(m, "velocidade"), 1, 60);
+
+    if (gShotNow) {                                // adota os tiros que acabaram de sair da arma
+        std::set<Obj> known;
+        for (auto &s : gShots) known.insert(il2cpp_gchandle_get_target(s.proj));
+        void *a[] = {typeOf(kProjectile)};
+        std::string prefix = "ModLeve-" + p->id + "-";
+        for (Obj o : arr(call(mUObject_FindObjectsOfType1, nullptr, a))) {
+            if (known.count(o) || get<uint8_t>(o, fProjectile_isSecondary)) continue;
+            std::string name = asset(o);
+            if (name.compare(0, prefix.size(), prefix)) continue;
+            int kind = atoi(name.c_str() + prefix.size());
+            if (p->type == COMBO && M(m, "ondas") > 0 && kind < 2) kind += 10;       // evolucao: corte vira onda
+            Shot *s = track(o, kind, false);
+            if (!s) break;
+            gAimX = s->dir.x; gAimY = s->dir.y;
+            if (p->type == COMBO) {
+                bool wave = kind >= 2;
+                sizeOf(*s, o, size * (wave ? 1.25f : 1), wave ? .75f * size : .55f * size);
+                int petals = (int)(M(m, "petala_golpe") + (kind == 2 ? M(m, "petalas") : 0));
+                V3 at = s->pos; float ang = s->ang;                                 // spawn pode mover o vetor
+                for (int i = 0; i < std::min(petals, 16); i++) spawn(*p, gun, 3, at, ang + (i - (petals - 1) / 2.f) * .45f, .35f, .8f, .22f);
+            } else if (p->type == SEAL) sizeOf(*s, o, size, .5f * size);
+            else {
+                sizeOf(*s, o, size, .5f * size);
+                float ang = s->ang; V3 at = s->pos;
+                if (M(m, "espelho") > 0) spawn(*p, gun, 0, at, ang + (float)M_PI, 1, size, .5f * size);
+            }
+        }
+    }
+    int now = callV<int32_t>(mAmmo_get_amount0, ammo, 0);
+    if (p->type == COMBO && gLastAmmo > 0 && now == 0)
+        for (int i = 0, k = std::min(36, (int)M(m, "iaido")); i < k; i++) spawn(*p, gun, 2, me, i * 2 * (float)M_PI / k, 1.2f, size, .6f * size);
+    gLastAmmo = now;
+
+    static float turn = 0;                         // giro comum: os selos ficam espalhados por igual
+    turn = remainderf(turn + dt * 2.2f, 2 * (float)M_PI);
+    int seals = 0, orbit = 0;
+    if (p->type == SEAL) for (auto &s : gShots) seals += s.kind == 0;
+    size_t count = gShots.size();                  // os que nascerem agora comecam a andar no proximo quadro
+    for (size_t i = 0; i < count; i++) {
+        Shot s = gShots[i];                        // copia: spawn() pode realocar a lista
+        Obj proj = il2cpp_gchandle_get_target(s.proj), go = il2cpp_gchandle_get_target(s.go), tr = il2cpp_gchandle_get_target(s.tr);
+        if (!proj || !go || !callV<uint8_t>(mGameObject_get_activeSelf0, go, 0)) { forget(s); gShots[i] = s; continue; }
+        s.age += dt;
+        V3 at = posOf(tr);
+        bool done = false;
+        if (p->type == COMBO) {
+            if (s.kind < 2) {                      // corte: varre um arco em volta do heroi
+                bool spin = M(m, "roda") > 0;
+                float life = spin ? .34f : .17f, arc = spin ? 2 * (float)M_PI : 2.5f, side = s.kind ? -1 : 1;
+                float t = fminf(1, s.age / life), a = s.ang + side * arc * (t - .5f), reach = clampf(M(m, "alcance"), .3f, 8);
+                goTo(proj, at, {me.x + cosf(a) * reach, me.y + sinf(a) * reach, 0}, dt, 90);
+                turnTo(proj, a);
+                done = s.age >= life;
+            } else if (s.kind == 3) {              // petala: persegue
+                V3 e;
+                float turn = s.age < .15f ? 0 : 11;
+                if (nearest(tr, e)) steer(s, proj, at, e, 10, turn, dt); else vel(proj, cosf(s.ang) * 6, sinf(s.ang) * 6);
+                turnTo(proj, s.ang + s.age * 9);
+                done = s.age > 2.4f;
+            } else {                               // onda: cresce enquanto avanca
+                vel(proj, cosf(s.ang) * speed, sinf(s.ang) * speed);
+                turnTo(proj, s.ang);
+                sizeOf(s, proj, size * (1.1f + fminf(1, s.age / .5f)), size * (.7f + .5f * fminf(1, s.age / .5f)));
+                done = s.age > .85f;
+            }
+        } else if (p->type == SEAL) {
+            if (s.kind == 0) {
+                float life = clampf(M(m, "duracao"), .3f, 30);
+                if (M(m, "orbita") > 0) {
+                    float a = turn + orbit++ * 2 * (float)M_PI / fmaxf(1, seals);
+                    goTo(proj, at, {me.x + cosf(a) * 1.9f, me.y + sinf(a) * 1.9f, 0}, dt, 30);
+                } else { float v = speed * fmaxf(0, 1 - s.age / .38f); vel(proj, cosf(s.ang) * v, sinf(s.ang) * v); }
+                turnTo(proj, s.age * 1.6f);
+                if (s.age > .4f && (s.next -= dt) <= 0) {
+                    V3 e;
+                    if (nearest(tr, e) && fabsf(e.x - at.x) + fabsf(e.y - at.y) < 11) {
+                        s.next = clampf(M(m, "cadencia"), .06f, 10);
+                        float a = atan2f(e.y - at.y, e.x - at.x);
+                        int k = std::min(12, (int)M(m, "orbes"));
+                        for (int j = 0; j < k; j++) spawn(*p, gun, 1, at, a + (j - (k - 1) / 2.f) * .5f, 1, .75f, .25f);
+                        for (int j = 0; j < std::min(6, (int)M(m, "meteoro")); j++) spawn(*p, gun, 2, {e.x - 3.2f, e.y + 5.2f + j, 0}, atan2f(-5.2f - j, 3.2f), 1.6f, 1.7f, .85f);
+                    } else s.next = .2f;
+                }
+                done = s.age > life || seals > std::max(1, (int)M(m, "selos"));
+                if (done) {
+                    seals--;
+                    for (int j = 0, k = std::min(30, (int)M(m, "explosao")); j < k; j++) spawn(*p, gun, 1, at, j * 2 * (float)M_PI / k, .8f, .75f, .25f);
+                }
+            } else if (s.kind == 1) {              // orbe: persegue de leve
+                if (!s.step) { s.step = 1; put<int32_t>(proj, fProjectile_piercing, 0); }
+                V3 e;
+                if (nearest(tr, e)) steer(s, proj, at, e, 9, 6, dt); else vel(proj, cosf(s.ang) * 9, sinf(s.ang) * 9);
+                turnTo(proj, s.age * 12);
+                done = s.age > 2;
+            } else {                               // meteoro: cai na diagonal ate o alvo
+                vel(proj, cosf(s.ang) * 14, sinf(s.ang) * 14);
+                turnTo(proj, s.ang);
+                done = s.age > .55f;
+            }
+        } else if (s.kind == 0) {                  // machado: vai, vira e volta
+            float reach = clampf(M(m, "alcance"), 1, 12), far = fmaxf(.15f, 2 * reach / speed);
+            if (s.step == 0) {
+                float v = speed * fmaxf(.05f, 1 - s.age / far);
+                vel(proj, cosf(s.ang) * v, sinf(s.ang) * v);
+                if (s.age >= far) {
+                    s.step = 1;
+                    hitAgain(proj);
+                    for (int j = 0, k = std::min(30, (int)M(m, "estilhacos")); j < k; j++) spawn(*p, gun, 1, at, s.ang + j * 2 * (float)M_PI / k, .4f, .8f, .25f);
+                }
+            } else {
+                float dx = me.x - at.x, dy = me.y - at.y, l = sqrtf(dx * dx + dy * dy), hold = M(m, "orbita");
+                if (s.step == 1) {
+                    float v = fminf(speed * 1.7f, 4 + (s.age - far) * speed * 3);
+                    if (l > .01f) vel(proj, dx / l * v, dy / l * v);
+                    if (hold > 0 ? l < 1.7f : l < .5f) { s.step = 2; s.next = hold; s.dir.z = atan2f(-dy, -dx); }
+                } else {
+                    s.dir.z += dt * 8;
+                    float before = s.next;
+                    s.next -= dt;
+                    if ((int)(before / .4f) != (int)(s.next / .4f)) hitAgain(proj);
+                    goTo(proj, at, {me.x + cosf(s.dir.z) * 1.6f, me.y + sinf(s.dir.z) * 1.6f, 0}, dt, 40);
+                }
+                if (s.step == 2 && (hold <= 0 || s.next <= 0)) {
+                    done = true;
+                    if (!s.extra && M(m, "devolve") > 0) callI(mAmmo_GainAmmo1, ammo, 1);
+                }
+            }
+            float trail = M(m, "rastro");
+            s.pos.z += dt;                         // pos.z serve de relogio do rastro
+            if (trail > 0 && s.step < 2 && s.pos.z > fmaxf(.05f, trail)) {
+                s.pos.z = 0;
+                float a = s.age * 7;
+                spawn(*p, gun, 1, at, a, .3f, .7f, .22f);
+                spawn(*p, gun, 1, at, a + (float)M_PI, .3f, .7f, .22f);
+            }
+            turnTo(proj, -s.age * 19);
+            done |= s.age > 7;
+        } else {                                   // estilhaco
+            vel(proj, cosf(s.ang) * 11, sinf(s.ang) * 11);
+            turnTo(proj, s.ang);
+            done = s.age > .5f;
+        }
+        bool big = p->type == COMBO ? s.kind != 3 : p->type == SEAL ? s.kind != 1 : s.kind == 0;
+        if (big && (done || (s.sweep -= dt) <= 0)) { s.sweep = .05f; hitArea(proj, go, posOf(tr), s.reach); }
+        if (done) release(s);
+        gShots[i] = s;
+    }
+    gShots.erase(std::remove_if(gShots.begin(), gShots.end(), [](const Shot &s) { return !s.proj; }), gShots.end());
+}
+
+// ---------------------------------------------------------------- textos e evolucoes na tela do jogo
+static void putText(const std::string &key, const std::u16string &text) {
+    Obj k = il2cpp_string_new(key.c_str()), v = il2cpp_string_new_utf16((const uint16_t *)text.data(), (int32_t)text.size());
+    for (const char *l : {"EN", "JP", "CH", "BR", "TC", "RU", "SP", "GR", "PL", "IT", "TR", "FR", "KR", "VIE"}) {
+        Field f = il2cpp_class_get_field_from_name(kLocalizationSystem, (std::string("localized") + l).c_str());
+        Obj d = f ? getStatic<Obj>(kLocalizationSystem, f) : nullptr;
+        if (!d) continue;
+        static Klass c = nullptr;
+        static Method *set = nullptr;
+        if (c != il2cpp_object_get_class(d)) { c = il2cpp_object_get_class(d); set = findMethod(c, "set_Item", 2, "String"); }
+        void *a[] = {k, v};
+        call(set, d, a);
+    }
+}
+static void setKey(Obj o, Field f, const std::string &key) {      // LocalizedString e um struct com um unico campo
+    static std::map<std::string, uintptr_t> keep;
+    uintptr_t &h = keep[key];
+    if (!h) h = il2cpp_gchandle_new(il2cpp_string_new(key.c_str()), false);
+    Obj s = il2cpp_gchandle_get_target(h);
+    il2cpp_field_set_value(o, f, &s);
+}
+static Obj emptyLike(Obj arrayObj) { return arrayObj ? il2cpp_array_new(il2cpp_class_get_element_class(il2cpp_object_get_class(arrayObj)), 0) : nullptr; }
+
+static Fused *buildFused(const std::string &key);
+static void addEvolutions(Pack &p, Obj data) {     // troca as evolucoes do revolver pelas da arma nova
+    Obj old = get<Obj>(data, fGunData_gunEvolutions);
+    auto src = list(old);
+    if (p.evos.size() != 3 || src.empty()) return;             // a tela do jogo sorteia ate achar 3 diferentes: com menos, travaria
+    Klass lk = il2cpp_object_get_class(old);
+    Method *ctor = findMethod(lk, ".ctor", 0, ""), *add = findMethod(lk, "Add", 1, "GunEvolution");
+    if (!ctor || !add) return;
+    Obj l = il2cpp_object_new(lk);
+    call(ctor, l);
+    std::vector<Obj> forms;
+    for (size_t i = 0; i < p.evos.size(); i++) {
+        std::string id = "#" + p.id + "!" + std::to_string(i), txt = "modleve_" + p.id + "_evo" + std::to_string(i);
+        Fused *f = buildFused(id);
+        void *a[] = {src[i % src.size()]};
+        Obj e = f ? call(mUObject_Instantiate1, nullptr, a) : nullptr;
+        if (!e) continue;
+        putText(txt, p.evos[i].name); putText(txt + "_d", p.evos[i].desc);
+        setKey(e, fGunEvolution_nameStrID, txt); setKey(e, fGunEvolution_desStrID, txt + "_d");
+        if (Obj s = fxFrame(p, p.evos[i].icon)) putRef(e, fGunEvolution_icon, s);
+        putRef(e, fGunEvolution_gunData, il2cpp_gchandle_get_target(f->data));
+        if (Obj x = emptyLike(get<Obj>(e, fGunEvolution_statChanges))) putRef(e, fGunEvolution_statChanges, x);
+        if (Obj x = emptyLike(get<Obj>(e, fGunEvolution_effects))) putRef(e, fGunEvolution_effects, x);
+        callO(add, l, e);
+        forms.push_back(il2cpp_gchandle_get_target(f->data));
+    }
+    if (list(l).size() != 3) return;
+    putRef(data, fGunData_gunEvolutions, l);
+    for (Obj f : forms) putRef(f, fGunData_gunEvolutions, l);   // evoluida, ainda da para trocar entre as tres
+}
+
 static Fused *buildFused(const std::string &key) {
     auto f = gFused.find(key);
     if (f != gFused.end()) return &f->second;
@@ -907,9 +1349,16 @@ static Fused *buildFused(const std::string &key) {
         a = gunByKey(d.a); b = gunByKey(d.b);
         for (auto &n : split(d.bullets, ',')) if (Entry *e = gunByKey(n)) src.push_back(e);
     } else if (key[0] == '#') {
-        if (!(pack = packById(key.substr(1)))) return nullptr;
+        if (!(pack = packById(packIdOf(key)))) return nullptr;
+        int evo = evoOf(key);
+        if (evo >= (int)pack->evos.size()) return nullptr;
+        std::string plain = "#" + pack->id;
+        if (evo >= 0 && !gFused.count(plain)) {              // a forma normal ja monta as tres evolucoes
+            buildFused(plain);
+            if (gFused.count(key)) return &gFused[key];
+        }
         d = pack->d;
-        name = pack->gun;
+        name = evo < 0 ? pack->gun : pack->evos[evo].name;
         a = b = gunByKey(pack->base);
         for (auto &n : split(pack->bullets, ',')) if (Entry *e = gunByKey(n)) src.push_back(e);
     } else {
@@ -956,6 +1405,12 @@ static Fused *buildFused(const std::string &key) {
         call(mObjectPooler_AddObject5, pool, pa);
     }
     if (r.bullets.empty()) return nullptr;
+    if (pack && pack->type) for (size_t k = r.bullets.size(); k < pack->fx[FX_BULLET].size(); k++)      // balas que so nascem das mecanicas
+        if (Obj go = dressBullet(*pack, get<Obj>(il2cpp_gchandle_get_target(src[0]->h), fGunData_bullet), k)) {
+            int32_t vis = -1, max = 99999, init = 0;
+            void *pa[] = {call(mUObject_get_name0, go), go, &vis, &max, &init};
+            call(mObjectPooler_AddObject5, pool, pa);
+        }
     putRef(data, fGunData_model, model);
     put<float>(data, fGunData_shotCooldown, d.cd);
     put<int32_t>(data, fGunData_maxAmmo, d.ammo);
@@ -963,18 +1418,17 @@ static Fused *buildFused(const std::string &key) {
     put<int32_t>(data, fGunData_numOfProjectiles, d.shots);
     put<float>(data, fGunData_spread, d.spread);
     put<uint8_t>(data, fGunData_isSummonGun, 0);
-    return &(gFused[key] = r);
+    Fused *out = &(gFused[key] = r);
+    if (pack && pack->type) {
+        writeMec(*pack, key, *out);
+        std::string t = "modleve_" + pack->id + "_arma" + std::to_string(evoOf(key));
+        putText(t, name); putText(t + "_d", evoOf(key) < 0 ? pack->gunDesc : pack->evos[evoOf(key)].desc);
+        setKey(data, fBaseStaticData_nameStringID, t); setKey(data, fBaseStaticData_descriptionStringID, t + "_d");
+        if (evoOf(key) < 0) { addEvolutions(*pack, data); out = &gFused[key]; }
+    }
+    return out;
 }
 
-static void loadBullet(Obj data, const Bullet &b) {
-    putRef(data, fGunData_bullet, il2cpp_gchandle_get_target(b.go));
-    if (b.sfx) putRef(data, fGunData_gunshotSFX, il2cpp_gchandle_get_target(b.sfx));
-    put<float>(data, fGunData_damage, b.dmg);
-    put<float>(data, fGunData_projectileSpeed, b.speed);
-    put<float>(data, fGunData_knockback, b.kb);
-    put<int32_t>(data, fGunData_bounce, b.bounce);
-    put<int32_t>(data, fGunData_piercing, b.pierce);
-}
 
 // o contador do jogo so diminui; quando sobe, saiu um tiro: hora da proxima bala
 static void rotateBullets(Obj gun, Obj data) {
@@ -995,11 +1449,6 @@ static std::u16string gunName(Obj data) {
     return clean(str(call(mBaseStaticData_get_nameString0, data)));
 }
 
-static std::string gunKey(Obj data) {
-    for (auto &f : gFused) if (il2cpp_gchandle_get_target(f.second.data) == data) return f.first;
-    for (auto &e : gGuns) if (il2cpp_gchandle_get_target(e.h) == data) return e.key;
-    return "";
-}
 
 static void useGun(Obj player, Obj gun, Obj ammo, Entry &e) {
     Obj evo = e.evo ? il2cpp_gchandle_get_target(e.evo) : nullptr, perks = get<Obj>(player, fPlayerController_playerPerks);
@@ -1024,22 +1473,12 @@ static void useKey(Obj player, Obj gun, Obj ammo, const std::string &key) {
 }
 
 static void upgradePack(Obj gunData, int id) {
-    int i = id / 10, j = id % 10 - 1;
-    if (i < 0 || i >= (int)gPacks.size() || j < 0 || j >= (int)gPacks[i].ups.size()) return;
-    auto f = gFused.find("#" + gPacks[i].id);
-    if (f == gFused.end() || il2cpp_gchandle_get_target(f->second.data) != gunData) return;   // so com a arma na mao
-    Upgrade &u = gPacks[i].ups[j];
-    if (u.count >= 5) return;
-    auto addI = [&](Field q, int max) { put<int32_t>(gunData, q, std::min(max, get<int32_t>(gunData, q) + (int)u.val)); };
-    if (u.field == "dano") for (auto &b : f->second.bullets) b.dmg *= clampf(u.val, .1f, 10);
-    else if (u.field == "perfurar") for (auto &b : f->second.bullets) b.pierce += (int)u.val;
-    else if (u.field == "ricochete") for (auto &b : f->second.bullets) b.bounce += (int)u.val;
-    else if (u.field == "tiros") addI(fGunData_numOfProjectiles, 20);
-    else if (u.field == "pente") addI(fGunData_maxAmmo, 400);
-    else if (u.field == "intervalo") put<float>(gunData, fGunData_shotCooldown, fmaxf(.03f, get<float>(gunData, fGunData_shotCooldown) * clampf(u.val, .2f, 5)));
-    else return;
-    u.count++;
-    loadBullet(gunData, f->second.bullets[gBulletAt % f->second.bullets.size()]);
+    int i = id / 100, j = id % 100 - 1;
+    if (i >= (int)gPacks.size() || j < 0 || j >= (int)gPacks[i].ups.size()) return;
+    Pack &p = gPacks[i];
+    if (packIdOf(gunKey(gunData)) != p.id || !p.type || p.ups[j].count >= 5) return;          // so com a arma na mao
+    p.ups[j].count++;
+    for (auto &f : gFused) if (packIdOf(f.first) == p.id) writeMec(p, f.first, f.second);     // vale tambem para as evolucoes
     publishPacks(gPacks);
 }
 
@@ -1100,6 +1539,9 @@ static Obj packData(Pack &p) {
     Obj d = call(mUObject_Instantiate1, nullptr, a);
     if (!d) return nullptr;
     callI(mUObject_set_hideFlags1, d, 61);
+    std::string t = "modleve_" + p.id;
+    putText(t, p.name); putText(t + "_d", p.text);
+    setKey(d, fBaseStaticData_nameStringID, t); setKey(d, fBaseStaticData_descriptionStringID, t + "_d");
     if (p.life > 0) put<int32_t>(d, fCharacterData_startHP, p.life);
     int w = 0, h = 0;
     if (Obj t = loadTexture(p.dir + "/portrait.png", w, h)) if (Obj s = makeSprite(t, 0, 0, w, h, 32)) putRef(d, fCharacterData_portrait, s);
@@ -1249,6 +1691,9 @@ static void resetCustom() {                        // partida nova: a cena antig
         for (auto &b : f.second.bullets) { il2cpp_gchandle_free(b.go); if (b.sfx) il2cpp_gchandle_free(b.sfx); }
     }
     gFused.clear();
+    for (auto &x : gShots) if (x.proj) forget(x);
+    gShots.clear();
+    gLastAmmo = -1;
     bool had = false;
     for (auto &p : gPacks) for (auto &u : p.ups) had |= u.count, u.count = 0;
     if (had) publishPacks(gPacks);
@@ -1335,6 +1780,7 @@ static void tick(Obj gc) {
     gFrame++;
     if (takePacks()) {                                                   // pacotes novos: refaz as armas deles
         stopFx();
+        endShots();
         for (auto f = gFused.begin(); f != gFused.end();) if (f->first[0] == '#') f = gFused.erase(f); else ++f;
         gLook.clear();
         std::string k = gGunKey;
@@ -1348,7 +1794,9 @@ static void tick(Obj gc) {
     }
     if (gFrame > 35 && gHeroDirty.exchange(false)) applyHero(player, gen, gun, ammo, hero);
     if (gFrame > 35 && gFrame % 20 == 0) keepTint(player);
+    if (std::string k = gunKey(gunData); !k.empty() && k[0] == '#' && k != gGunKey) { gGunKey = k; gBulletAt = 0; endShots(); }
     rotateBullets(gun, gunData);
+    runMec(player, gun, ammo, gunData, callV<float>(mTime_get_timeScale0, nullptr, 1) == 0);
     animatePack(player, health);
     runFx(player, gun, health, callV<float>(mTime_get_timeScale0, nullptr, 1) == 0);
 
@@ -1419,8 +1867,10 @@ static void tick(Obj gc) {
             if (c.arg >= 0 && c.arg < FUSIONS) useKey(player, gun, ammo, "F" + std::to_string(c.arg));
             break;
         case A_PACK:
-            if (c.arg % 10) upgradePack(gunData, c.arg);
-            else if (c.arg / 10 < (int)gPacks.size()) useKey(player, gun, ammo, "#" + gPacks[c.arg / 10].id);
+            if (c.arg < 0 || c.arg / 100 >= (int)gPacks.size()) break;
+            if (c.arg % 100 >= 50) useKey(player, gun, ammo, "#" + gPacks[c.arg / 100].id + "!" + std::to_string(c.arg % 100 - 50));
+            else if (c.arg % 100) upgradePack(gunData, c.arg);
+            else useKey(player, gun, ammo, "#" + gPacks[c.arg / 100].id);
             break;
         case A_FUSE: {
             int a = c.arg / 1000, b = c.arg % 1000;

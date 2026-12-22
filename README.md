@@ -39,6 +39,12 @@ Na tela inicial, o mod libera no save do aparelho os heróis, armas e runas que 
 
 Eles aparecem na tela de seleção do jogo, com retrato e efeitos próprios.
 
+Cada arma nova tem funcionamento próprio, cinco upgrades e três evoluções (na tela de evolução do jogo ou em **Armas > Novas**):
+
+- **Kenji, Lâmina do Horizonte**: combo de dois cortes e uma onda.
+- **Tomo, Grimório Antigo**: selos no chão que atiram sozinhos.
+- **Rin, Machado Glacial**: machado que vai, volta e devolve a munição.
+
 A pasta `packs/` tem personagens com arma, efeitos e upgrades próprios, que o jogo baixa sozinho. Veja `packs/README.md` para criar outros.
 
 ### Atualização automática

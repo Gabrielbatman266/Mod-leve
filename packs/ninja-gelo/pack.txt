@@ -10,28 +10,28 @@ andar=3:0,3:1,3:2,3:3
 atirar=3:4
 texto=Congela quem chega perto e nunca luta sozinha.
 vida=3
-# efeitos do fx.png (coluna:linha). fx_bala tem um quadro para cada item de "balas"
+# efeitos do fx.png (coluna:linha)
 fx_quadro=32,32
 fx_ppu=32
-fx_bala=0:0,1:0
 fx_tiro=0:1,1:1,2:1,3:1,4:1,5:1
 fx_aura=0:2,1:2,2:2,3:2,4:2,5:2,6:2,7:2
 fx_rastro=0:3,1:3,2:3,3:3,4:3,5:3
 poderes=Yuki,Hina
 arma=Machado Glacial
-arma_texto=Estilhaços de granizo que ricocheteiam.
+arma_texto=Um machado que vai, volta e corta nos dois caminhos. Pegar de volta devolve a munição.
 arma_base=RevolverData
 arma_ppu=20
-balas=HailShotGun,WindBoltGun
-intervalo=0.2
-pente=20
-recarga=1
-tiros=1
-abertura=14
-dano=1.2
-ricochete=1
-perfurar=1
-upgrade=Gelo Denso;+30% de dano;dano;1.3
-upgrade=Estilhaços;+1 projétil;tiros;1
-upgrade=Vento Norte;Tiros 20% mais rápidos;intervalo;0.8
-upgrade=Gelo Liso;+2 ricochetes;ricochete;2
+tipo=bumerangue
+balas=RevolverData
+fx_bala=0:0,1:0
+fx_icone=0:4,1:4,2:4
+mec=dano=26,intervalo=0.42,pente=4,recarga=1.2,tiros=1,abertura=26,velocidade=14,empurrao=2,perfurar=99
+mec=alcance=4.2,tamanho=1.15,estilhacos=3,devolve=1,orbita=0,rastro=0,espelho=0
+melhoria=Gelo Denso;+30% de dano;dano*1.3
+melhoria=Braço Forte;Vai 20% mais longe e fica maior;alcance*1.2,tamanho*1.12
+melhoria=Estilhaços;+3 estilhaços quando o machado vira;estilhacos+3
+melhoria=Vento Norte;Arremessos 18% mais rápidos;intervalo*0.82
+melhoria=Machado Reserva;+1 machado por arremesso;tiros+1
+evolucao=Órbita Glacial;Na volta, o machado gira em torno de você antes de ser pego;orbita=2.2,dano*1.15;0:4
+evolucao=Nevasca Cortante;O machado espalha estilhaços por todo o caminho;rastro=0.11,estilhacos+3;1:4
+evolucao=Gêmeos do Inverno;Cada arremesso lança outro machado para trás;espelho=1,dano*1.25;2:4

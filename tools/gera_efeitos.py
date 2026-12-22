@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Desenha os efeitos (fx.png) e retratos (portrait.png) dos pacotes. Precisa do Pillow.
-Quadros de 32x32. Linhas: 0 balas, 1 disparo, 2 aura, 3 rastro. Desenhos originais, uso livre (CC0)."""
+Quadros de 32x32. Linhas: 0 balas, 1 disparo, 2 aura, 3 rastro, 4 icones das evolucoes. Desenhos originais, uso livre (CC0)."""
 import math, pathlib, random
 from PIL import Image, ImageDraw
 N = 32
@@ -47,11 +47,31 @@ def floco(q, cx, cy, r, a, c, c2):
                 q.line(cx + math.cos(g) * m, cy + math.sin(g) * m, cx + math.cos(g) * m + math.cos(g + d) * r * .35, cy + math.sin(g) * m + math.sin(g + d) * r * .35, c2)
 
 
+def moldura(fundo, borda):
+    q = Q(); d = ImageDraw.Draw(q.i); d.rounded_rectangle((1, 1, 30, 30), 5, hexa(fundo), hexa(borda)); return q
+
+
+def petala(q, x, y, a, t, c):
+    p = giro([(-t, 0), (0, -t * .55), (t, 0), (0, t * .55)], a, x, y); q.poly(p, hexa(c[1]), hexa(c[0])); q.px(x, y, hexa(c[2])); q.px(x + math.cos(a), y + math.sin(a), hexa(c[2]))
+
+
+def machado(q, cx, cy, e):
+    m = Image.open(P / 'ninja-gelo' / 'gun.png').convert('RGBA'); m = m.resize((m.width * e, m.height * e), 0)
+    q.i.alpha_composite(m, (round(cx - m.width / 2), round(cy - m.height / 2)))
+
+
 def ronin():
     v = ['2E6F95', '61B8DB', 'BFEFFF', 'FFFFFF']; pet = ['C93C5B', 'F47C93', 'FFC2CC']
     b1, b2 = Q(), Q()
-    b1.arc(7, 15.5, 15, -1.15, 1.15, 6, v)
-    b2.arc(10, 15.5, 11, -1, 1, 4, ['8E2741'] + pet)
+    b1.arc(12, 15.5, 14, -1.25, 1.25, 5, v)
+    b2.arc(12, 15.5, 14, -1.25, 1.25, 5, ['8E2741'] + pet)
+    b3, b4 = Q(), Q()
+    b3.arc(6, 15.5, 15.5, -1.35, 1.35, 9, v); b3.arc(1, 15.5, 14, -.9, .9, 3, ['8E2741'] + pet)
+    petala(b4, 15.5, 15.5, 0, 6, pet)
+    i1, i2, i3 = moldura('3A1626', 'F47C93'), moldura('0E1B2C', '61B8DB'), moldura('1B2A3A', 'BFEFFF')
+    for k in range(5): petala(i1, *giro([(8, 0)], k * 1.257)[0], k * 1.257, 4.5, pet)
+    i2.arc(6, 15.5, 17, -.85, .85, 8, v)
+    for k in range(3): i3.arc(15.5, 15.5, 11, k * 2.09, k * 2.09 + 1.7, 4, v)
     tiro = []
     for k in range(6):
         q = Q(); a = 255 - k * 38
@@ -71,14 +91,30 @@ def ronin():
         q = Q(); a = 200 - k * 32
         for j in range(3): q.line(4 + k * 2 + j * 3, 19 + j * 3, 18 + j * 2 - k, 19 + j * 3, hexa(v[1 + j % 2], a))
         ras.append(q)
-    return [[b1, b2], tiro, aura, ras], ('24324A', '61B8DB')
+    return [[b1, b2, b3, b4], tiro, aura, ras, [i1, i2, i3]], ('24324A', '61B8DB')
 
 
 def andarilho():
     f = ['8C2F1B', 'E0662B', 'FFB545', 'FFF3B0']; m = ['3D2A6B', '7E57C9', 'C6A4FF', 'F3E8FF']
     b1, b2 = Q(), Q()
-    for j in range(7): b1.disc(4 + j * 1.9, 15.5 + math.sin(j * 1.9) * 2.4, 1.5 + j * .55, f[:2])
-    b1.disc(20, 15.5, 7.5, f)
+    def selo(q, r, x=15.5, y=15.5):
+        for t in range(120):
+            g = t / 120 * 2 * math.pi
+            q.px(x + math.cos(g) * r, y + math.sin(g) * r, hexa(m[2])); q.px(x + math.cos(g) * (r - 3), y + math.sin(g) * (r - 3), hexa(m[1]))
+        for z in (0, math.pi / 4):
+            e = giro([(r - 3, 0), (0, r - 3), (3 - r, 0), (0, 3 - r), (r - 3, 0)], z, x, y)
+            for i in range(4): q.line(*e[i], *e[i + 1], hexa(f[2]))
+        q.disc(x, y, 2.5, m[2:])
+    selo(b1, 14)
+    b3 = Q()
+    for j in range(7): b3.disc(3 + j * 1.9, 15.5 + math.sin(j * 1.9) * 2.6, 1.6 + j * .6, f[:2])
+    b3.disc(20, 15.5, 8.5, f)
+    i1, i2, i3 = moldura('2B2140', 'C6A4FF'), moldura('2A1420', 'FFB545'), moldura('17101F', '7E57C9')
+    for k in range(6):
+        x, y = giro([(9, 0)], k * 1.047)[0]; i1.poly([(x - 2, y - 3), (x + 2, y - 3), (x + 2, y + 2), (x - 2, y + 2)], hexa('F6E7C1'), hexa('A8804A'))
+    i1.disc(15.5, 15.5, 3, m)
+    for x, y in ((21, 9), (12, 14), (20, 21)): i2.line(x + 5, y - 6, x, y, hexa(f[1])); i2.line(x + 6, y - 6, x + 1, y, hexa(f[2])); i2.disc(x, y, 3.4, f)
+    selo(i3, 12)
     b2.disc(15.5, 15.5, 8, m)
     for k in range(4): b2.line(15.5, 15.5, *giro([(12, 0)], k * math.pi / 2 + .4)[0], hexa(m[2]))
     tiro = []
@@ -107,15 +143,20 @@ def andarilho():
         q = Q(); r = random.Random(4)
         for j in range(8): q.disc(8 + r.random() * 16, 24 - r.random() * 6 - k * (1 + r.random()), max(.6, 1.8 - k * .25), [f[1], f[2]], 230 - k * 36)
         ras.append(q)
-    return [[b1, b2], tiro, aura, ras], ('3B2A2A', 'E0A24B')
+    return [[b1, b2, b3], tiro, aura, ras, [i1, i2, i3]], ('3B2A2A', 'E0A24B')
 
 
 def gelo():
     c = ['1F4E8C', '4FA3E3', 'A9E4FF', 'FFFFFF']
     b1, b2 = Q(), Q()
-    b1.poly([(3, 16), (12, 10), (29, 16), (12, 21)], hexa(c[1]), hexa(c[0]))
-    b1.poly([(8, 15), (13, 12), (25, 15)], hexa(c[2]), hexa(c[2])); b1.line(9, 15, 19, 15, hexa(c[3]))
-    floco(b2, 15.5, 15.5, 11, .26, hexa(c[2]), hexa(c[1])); b2.disc(15.5, 15.5, 2.5, c[2:])
+    b1.arc(15.5, 15.5, 15, -.9, 1.1, 3, c, 190); b1.arc(15.5, 15.5, 15, 2.2, 4.2, 3, c, 190)
+    machado(b1, 16, 16, 2)
+    b2.poly([(5, 16), (13, 12), (27, 16), (13, 20)], hexa(c[1]), hexa(c[0])); b2.line(10, 15, 20, 15, hexa(c[3])); b2.line(12, 14, 17, 14, hexa(c[2]))
+    i1, i2, i3 = moldura('10233C', 'A9E4FF'), moldura('0C1A2E', '4FA3E3'), moldura('1A2C46', 'FFFFFF')
+    for k in range(3): i1.arc(15.5, 15.5, 12, k * 2.09, k * 2.09 + 1.2, 2, c)
+    machado(i1, 16, 16, 1)
+    floco(i2, 15.5, 15.5, 11, .26, hexa(c[2]), hexa(c[1])); i2.disc(15.5, 15.5, 2.5, c[2:])
+    machado(i3, 11, 11, 1); machado(i3, 21, 21, 1); i3.line(5, 26, 26, 5, hexa(c[2]))
     tiro = []
     for k in range(6):
         q = Q(); a = 255 - k * 36
@@ -138,12 +179,12 @@ def gelo():
             h = max(1, h - max(0, k - 2) * 1.6)
             q.poly([(x - 2, 26), (x, 26 - h), (x + 2, 26)], hexa(c[1], a), hexa(c[2], a))
         ras.append(q)
-    return [[b1, b2], tiro, aura, ras], ('16304F', '7FD0FF')
+    return [[b1, b2], tiro, aura, ras, [i1, i2, i3]], ('16304F', '7FD0FF')
 
 
 for nome, fn in (('ronin', ronin), ('andarilho', andarilho), ('ninja-gelo', gelo)):
     linhas, (fundo, luz) = fn()
-    s = Image.new('RGBA', (N * 8, N * 4))
+    s = Image.new('RGBA', (N * 8, N * 5))
     for y, l in enumerate(linhas):
         for x, q in enumerate(l): s.paste(q.i, (x * N, y * N))
     s.save(P / nome / 'fx.png', optimize=True)

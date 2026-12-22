@@ -10,6 +10,16 @@ Opcionais: `fx.png` (efeitos de bala, disparo, aura e rastro) e `portrait.png` (
 Use só imagens de licença livre (CC0, por exemplo) ou desenhadas por você, e anote a origem em `credito`.
 O nome da pasta aceita letras minúsculas, números e hífen. Cada PNG pode ter até 1 MB e 2048 px de lado.
 
-`upgrade=Nome;Texto;campo;valor` aceita os campos `dano` e `intervalo` (multiplicam), `tiros`, `pente`, `perfurar` e `ricochete` (somam).
+## Armas
+
+`tipo` escolhe o funcionamento e `mec` os números dele:
+
+- `combo`: cortes em volta do herói e, no último golpe, uma onda. Números: `alcance`, `tamanho`, `golpe3`, `petalas`, `petala_golpe`, `iaido`, `ondas`, `roda`.
+- `selo`: selos que ficam parados e atiram. Números: `selos`, `duracao`, `cadencia`, `orbes`, `explosao`, `orbita`, `meteoro`.
+- `bumerangue`: vai e volta. Números: `alcance`, `estilhacos`, `devolve`, `orbita`, `rastro`, `espelho`.
+
+Todos aceitam `dano`, `intervalo`, `pente`, `recarga`, `tiros`, `abertura`, `velocidade`, `empurrao`, `perfurar` e `tamanho`.
+
+`melhoria=Nome;Texto;campo*1.3,campo+1` vai até o nível 5. `evolucao=Nome;Texto;campo=1;coluna:linha` (três por arma) aparece na tela de evolução do jogo com o ícone indicado.
 
 Os três primeiros pacotes usam sprites do [Ninja Adventure](https://pixel-boy.itch.io/ninja-adventure-asset-pack), de pixel-boy e AAA, licença CC0.
