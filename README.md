@@ -37,7 +37,9 @@ Na tela inicial, o mod libera no save do aparelho os heróis, armas e runas que 
 
 ### Heróis novos
 
-A pasta `packs/` tem personagens com arma e upgrades próprios, que o jogo baixa sozinho. Veja `packs/README.md` para criar outros.
+Eles aparecem na tela de seleção do jogo, com retrato e efeitos próprios.
+
+A pasta `packs/` tem personagens com arma, efeitos e upgrades próprios, que o jogo baixa sozinho. Veja `packs/README.md` para criar outros.
 
 ## Se der problema
 

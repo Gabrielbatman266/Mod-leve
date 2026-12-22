@@ -446,7 +446,7 @@ public final class Menu extends FrameLayout {
 
     void startPacks() {
         if (new File(packDir(), "index.txt").exists()) packs(packDir().getPath());
-        else download();
+        download();
     }
 
     void download() {
@@ -477,11 +477,14 @@ public final class Menu extends FrameLayout {
             if (!id.matches("[a-z0-9-]{1,40}") || n >= 50) continue;
             try {
                 byte[] t = fetch(SITE + id + "/pack.txt", 16384), h = fetch(SITE + id + "/hero.png", 1 << 20), g = fetch(SITE + id + "/gun.png", 1 << 20);
+                byte[] fx = optional(id + "/fx.png"), pt = optional(id + "/portrait.png");
                 File d = new File(dir, id);
                 d.mkdirs();
                 save(new File(d, "pack.txt"), t);
                 save(new File(d, "hero.png"), h);
                 save(new File(d, "gun.png"), g);
+                if (fx != null) save(new File(d, "fx.png"), fx);
+                if (pt != null) save(new File(d, "portrait.png"), pt);
                 ok.append(id).append('\n');
                 n++;
             } catch (IOException e) { bad++; }
@@ -489,6 +492,10 @@ public final class Menu extends FrameLayout {
         if (n == 0) throw new IOException("vazio");
         save(new File(dir, "index.txt"), ok.toString().getBytes("UTF-8"));
         return n + " heróis prontos" + (bad > 0 ? ", " + bad + " com erro" : "");
+    }
+
+    static byte[] optional(String path) {
+        try { return fetch(SITE + path, 1 << 20); } catch (IOException e) { return null; }
     }
 
     static byte[] fetch(String url, int max) throws IOException {
