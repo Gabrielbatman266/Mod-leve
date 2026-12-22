@@ -17,20 +17,41 @@ def espirito():
     ponto(q, 0, 0, 4, '1B1430'); ponto(q, 0, 0, 2.8, 'FFC95C'); ponto(q, 0, 0, 1.2, 'FFF6D0'); return [q]
 
 
-def corvo():
-    """Tomo: corvo arcano visto de cima, voando para a direita, batendo asas"""
+ESC = .68                                             # tamanho da aguia
+
+
+def pol(q, pts, c): poli(q, [(x * ESC, y * ESC) for x, y in pts], c)
+
+
+def pena(q, x, y, a, L, w, c1, c2):
+    """uma pena: base arredondada, ponta fina, com o eixo mais claro"""
+    pol(q, gira([(0, -w * .5), (L * .55, -w * .62), (L * .86, -w * .3), (L, 0), (L * .8, w * .45), (L * .5, w * .55), (0, w * .5)], a, x, y), c1)
+    pol(q, gira([(0, -w * .5), (L * .55, -w * .6), (L * .84, -w * .28), (L * .55, -w * .1), (0, 0)], a, x, y), c2)
+
+
+def aguia():
+    """Tomo: aguia arcana vista de cima, voando para a direita; as penas abrem na descida e fecham na subida"""
     out = []
-    for k in range(6):
-        q = novo(); b = math.sin(k * TAU / 6)                                 # abre e fecha
-        for cor, e in ((ROXO[0], 1.0), (ROXO[1], .84), (ROXO[2], .5)):
-            for s in (1, -1):
-                h = (27 + 5 * b) * e; r = (9 - 7 * b)
-                pts = [(9, 0), (11, s * 5), (6 + r * .3, s * h * .62), (-r, s * h), (-5 - r * .4, s * h * .8), (-3 - r * .5, s * h * .72), (-10 - r * .3, s * h * .6), (-5, s * h * .5), (-13, s * h * .36), (-6, s * h * .28), (-14, s * h * .12), (-4, 0)]
-                poli(q, pts, cor)
-        poli(q, [(-6, 0), (-24, 5 + b), (-20, 0), (-27, -b), (-20, 0), (-24, -5 - b)], ROXO[1])
-        poli(q, [(19, 0), (13, 4.5), (4, 5), (-10, 2.5), (-15, 0), (-10, -2.5), (4, -5), (13, -4.5)], ROXO[0]); poli(q, [(16, 0), (12, 3), (4, 3.4), (-8, 1.6), (-8, -1.6), (4, -3.4), (12, -3)], ROXO[1])
-        poli(q, [(26, 0), (17, 2.8), (17, -2.8)], 'FFB63D'); ponto(q, 14, 2.2, 1.2, 'FFF6E0'); ponto(q, 14, -2.2, 1.2, 'FFF6E0')
-        for i in range(4): t = (i / 4 + k / 6) % 1; ponto(q, -20 - 20 * t, 9 * math.sin(i * 2.6 + 1), 2.2 * (1 - t), ('FFB63D', ROXO[2])[i % 2])
+    for k in range(8):
+        q = novo(); f = k * TAU / 8; b = math.sin(f); at = math.sin(f - .7)                 # a ponta da asa atrasa em relacao ao ombro
+        for i in range(5):                                                                  # rastro magico
+            t = (i / 5 + k / 8) % 1; estrela(q, -17 - 20 * t, 8 * math.sin(i * 2.4 + 1) * (1 - t * .4), 3.4 * (1 - t), i + t * 3, OURO if i % 2 else ROXO, 4)
+        for i, d in enumerate((-.5, .5, -.25, .25, 0)): pena(q, -12, d * 5, math.pi - d * (.95 + .2 * b), 14 + (i > 1) * 2 + (i == 4) * 2, 5, ROXO[i % 2 if i < 4 else 1], ROXO[1 + (i > 1)])       # cauda em leque
+        for s in (1, -1):
+            omb = (7, s * 3); cot = (9 - 2 * b, s * (15 + 2.5 * b)); pun = (5 - 5 * at, s * (24 + 5 * at))      # ombro, cotovelo, punho
+            for n in range(6):                                                              # remiges: do punho para a ponta
+                u = n / 5; x = cot[0] + (pun[0] - cot[0]) * u; y = cot[1] + (pun[1] - cot[1]) * u
+                pena(q, x, y, s * (math.pi - 1.62 * u * (.8 + .2 * at) - .12), 15 + 7 * u - 2 * (n == 5), 5.4, ROXO[0], ROXO[1])
+            for n in range(5): u = n / 4; pena(q, omb[0] + (cot[0] - omb[0]) * u, omb[1] + (cot[1] - omb[1]) * u, s * (math.pi - .1), 16 - 1.2 * n, 5.4, ROXO[0], ROXO[1])
+            for n in range(8):                                                              # cobertura clara por cima
+                u = n / 7; x, y = (omb[0] + (cot[0] - omb[0]) * u * 2, omb[1] + (cot[1] - omb[1]) * u * 2) if u < .5 else (cot[0] + (pun[0] - cot[0]) * (u * 2 - 1), cot[1] + (pun[1] - cot[1]) * (u * 2 - 1))
+                pena(q, x + .5, y, s * (math.pi - .9 * max(0, u - .35)), 8 - 1.5 * u, 4.6, ROXO[1], ROXO[2])
+            for p0, p1 in ((omb, cot), (cot, pun)): risco(q, (p0[0] + 1) * ESC, p0[1] * ESC, (p1[0] + 1.5) * ESC, p1[1] * ESC, 1.5, [ROXO[2], ROXO[2], ROXO[3], ROXO[3]])      # borda de ataque iluminada
+        pol(q, [(13, 5), (4, 6.6), (-8, 4.6), (-15, 1.6), (-15, -1.6), (-8, -4.6), (4, -6.6), (13, -5)], ROXO[0]); pol(q, [(12, 3.6), (3, 4.8), (-9, 2.6), (-13, 0), (-9, -2.6), (3, -4.8), (12, -3.6)], ROXO[1])
+        for x in (-6, -1, 4): pol(q, [(x + 3, 2.6), (x - 1, 3.2), (x - 2.4, 0), (x - 1, -3.2), (x + 3, -2.6), (x + 1.4, 0)], ROXO[2])
+        pol(q, [(21, 0), (18, 4), (13, 5), (8.5, 3.4), (8.5, -3.4), (13, -5), (18, -4)], 'D8C2FF'); pol(q, [(20, 0), (17.4, 2.8), (13, 3.4), (10, 0), (13, -3.4), (17.4, -2.8)], ROXO[3])       # cabeca clara
+        pol(q, [(18.4, 2.6), (24, 1.7), (28, 0), (24, -1.7), (18.4, -2.6)], 'E0A03A'); pol(q, [(19, 1.2), (24, .8), (26, 0), (24, -.8), (19, -1.2)], 'FFE07A')
+        for s in (1, -1): ponto(q, 16 * ESC, s * 3.2 * ESC, .6, '14081F')
         out.append(q)
     return out
 
@@ -52,9 +73,9 @@ def clone():
     """Rin: sombra de gelo com o proprio corpo dela (hero.png), sobre cristais"""
     im = Image.open(P / 'ninja-gelo' / 'hero.png').convert('RGBA'); out = []
     def pose(cx, cy):
-        f = np.array(im.crop((cx * 16, cy * 16, cx * 16 + 16, cy * 16 + 16)).resize((32, 32), 0)); return f, f[..., :3].astype(float) @ [.3, .59, .11] / 255, f[..., 3] > 0
+        f = np.array(im.crop((cx * 32, cy * 32, cx * 32 + 32, cy * 32 + 32))); return f, f[..., :3].astype(float) @ [.3, .59, .11] / 255, f[..., 3] > 0
     for k in range(8):
-        f, lum, cheio = pose(0, (0, 0, 2, 2, 5, 5, 4, 4)[k])
+        f, lum, cheio = pose(*((0, 0), (1, 0), (2, 0), (3, 0), (0, 2), (0, 2), (0, 0), (1, 0))[k])
         q = novo(); y0, x0 = 48 - 16, 48 - 16; corpo = np.zeros((32, 32, 4), np.uint8)
         cor = f[..., :3].astype(float); gelo = np.array([120, 205, 255]); m = np.clip(cor * [.25, .35, .4] + gelo * (.1 + .95 * lum[..., None]), 0, 255)      # mantem o desenho dela, banhado em gelo
         corpo[..., :3] = (np.round(m / 36) * 36).clip(0, 255); corpo[..., 3] = 255; corpo[~cheio] = 0
@@ -126,7 +147,7 @@ def icone_dash():
     q[(RR >= 47)] = 0; q[(RR < 47) & (RR >= 43)] = rgb('A8ECFF'); return q
 
 
-for nome, linhas in (('ronin', [espirito()]), ('andarilho', [corvo(), mira()]), ('ninja-gelo', [shuriken(), clone(), golpe_x(), arranque(), espinhos(), [icone_dash()]])):
+for nome, linhas in (('ronin', [espirito()]), ('andarilho', [aguia(), mira()]), ('ninja-gelo', [shuriken(), clone(), golpe_x(), arranque(), espinhos(), [icone_dash()]])):
     s = np.zeros((N * len(linhas), N * 8, 4), np.uint8)
     for y, l in enumerate(linhas):
         for x, q in enumerate(l): s[y * N:y * N + N, x * N:x * N + N] = q

@@ -1,13 +1,13 @@
 # Rin, Ninja do Gelo: pacote do Mod Leve. Linhas que comecam com # sao ignoradas.
 nome=Rin, Ninja do Gelo
-credito=Sprites: Ninja Adventure, de pixel-boy e AAA (CC0)
+credito=Desenho original do Mod Leve
 # quadro do desenho em pixels e pixels por unidade (menor = heroi maior)
-quadro=16,16
-ppu=20
+quadro=32,32
+ppu=32
 # animacoes: coluna:linha de cada quadro, olhando para a direita
-parado=3:0
-andar=3:0,3:1,3:2,3:3
-atirar=3:4
+parado=0:0,0:0,1:0,1:0,2:0,2:0,3:0,3:0
+andar=0:1,1:1,2:1,3:1,4:1,5:1
+atirar=0:2
 texto=Congela quem chega perto e nunca luta sozinha.
 vida=3
 # efeitos do fx.png (coluna:linha)
@@ -30,7 +30,7 @@ hab=Hina.rastro;A8ECFFD0;3F9BE800
 arma=Machado Glacial
 arma_texto=Um machado que vai, volta e corta nos dois caminhos. Pegar de volta devolve um arremesso por pente.
 arma_base=RevolverData
-arma_ppu=48
+arma_ppu=64
 tipo=bumerangue
 balas=RevolverData
 fx_icone=0:8,1:8,2:8

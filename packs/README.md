@@ -24,7 +24,7 @@ Aparência: `desenho=tipo;linha,quadros;ms;volta` anima cada golpe, `fantasma` d
 
 `melhoria=Nome;Texto;campo*1.3,campo+1` vai até o nível 5. `evolucao=Nome;Texto;campo=1;coluna:linha` (três por arma) aparece na tela de evolução do jogo com o ícone indicado.
 
-Os três primeiros pacotes usam sprites do [Ninja Adventure](https://pixel-boy.itch.io/ninja-adventure-asset-pack), de pixel-boy e AAA, licença CC0.
+Os heróis são desenhados por `tools/gera_herois.py` (corpo e retrato), as armas e efeitos por `tools/gera_efeitos.py` e as habilidades por `tools/gera_habilidades.py`.
 
 ## Visual das evoluções
 

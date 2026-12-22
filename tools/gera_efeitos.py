@@ -130,7 +130,7 @@ def poeira(cor, seed):
     for k in range(5):
         q, t = novo(), k / 5; rnd = np.random.default_rng(seed)
         for i in range(5):
-            x = rnd.uniform(-6, 6) * (1 + t); ponto(q, x, -15 + rnd.uniform(0, 5) * t * 2, 2.6 * (1 - t), cor[rnd.integers(0, 3)])
+            x = rnd.uniform(-6, 6) * (1 + t); ponto(q, x - 3, -14 + rnd.uniform(0, 5) * t * 2, 1.5 * (1 - t), cor[rnd.integers(0, 3)])
         out.append(q)
     return out
 

@@ -1,13 +1,13 @@
 # Tomo, o Andarilho: pacote do Mod Leve. Linhas que comecam com # sao ignoradas.
 nome=Tomo, o Andarilho
-credito=Sprites: Ninja Adventure, de pixel-boy e AAA (CC0)
+credito=Desenho original do Mod Leve
 # quadro do desenho em pixels e pixels por unidade (menor = heroi maior)
-quadro=16,16
-ppu=20
+quadro=32,32
+ppu=32
 # animacoes: coluna:linha de cada quadro, olhando para a direita
-parado=3:0
-andar=3:0,3:1,3:2,3:3
-atirar=3:4
+parado=0:0,0:0,1:0,1:0,2:0,2:0,3:0,3:0
+andar=0:1,1:1,2:1,3:1,4:1,5:1
+atirar=0:2
 texto=Um viajante de chapéu largo que guarda meteoros em um livro.
 vida=3
 # efeitos do fx.png (coluna:linha)
@@ -20,12 +20,12 @@ fx_rastro=0:10,1:10,2:10,3:10,4:10
 fx_impacto=0:7,1:7,2:7,3:7,4:7
 poderes=Scarlett
 # habilidades com visual proprio (hab.png): nome;linha,quadros;ms  ou  nome.rastro;cor;cor
-hab=Scarlett;0,6;70
+hab=Scarlett;0,8;60
 hab=mira;1,6;72
 arma=Grimório Antigo
 arma_texto=Lança selos mágicos que ficam no chão e atiram sozinhos nos inimigos por perto.
 arma_base=RevolverData
-arma_ppu=32
+arma_ppu=46
 tipo=selo
 balas=RevolverData
 fx_icone=0:11,1:11,2:11

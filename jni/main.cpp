@@ -852,7 +852,7 @@ static void animatePack(Obj player, Obj health) {
     if (callV<int32_t>(mHealth_get_HP0, health, 1) <= 0) { enable(an, true); return; }   // a morte usa a animacao do jogo
     struct V3 { float x, y, z; } m = get<V3>(player, fPlayerController_moveVec);
     int64_t t = nowMs();
-    auto &l = t - gShotAt < 130 ? p->shoot : fabsf(m.x) + fabsf(m.y) > .01f ? p->walk : p->idle;
+    auto &l = fabsf(m.x) + fabsf(m.y) > .01f ? p->walk : t - gShotAt < 180 ? p->shoot : p->idle;      // correndo, as pernas nao param para atirar
     Obj f = frameOf(*p, l[(t / 120) % l.size()]);
     if (!f) return;                                      // imagem com problema: fica a aparencia normal
     enable(an, false);

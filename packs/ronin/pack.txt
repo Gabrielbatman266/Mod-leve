@@ -1,13 +1,13 @@
 # Kenji, o Ronin: pacote do Mod Leve. Linhas que comecam com # sao ignoradas.
 nome=Kenji, o Ronin
-credito=Sprites: Ninja Adventure, de pixel-boy e AAA (CC0)
+credito=Desenho original do Mod Leve
 # quadro do desenho em pixels e pixels por unidade (menor = heroi maior)
-quadro=16,16
-ppu=20
+quadro=32,32
+ppu=32
 # animacoes: coluna:linha de cada quadro, olhando para a direita
-parado=3:0
-andar=3:0,3:1,3:2,3:3
-atirar=3:4
+parado=0:0,0:0,1:0,1:0,2:0,2:0,3:0,3:0
+andar=0:1,1:1,2:1,3:1,4:1,5:1
+atirar=0:2
 texto=Um espadachim que corta o vento. Suas lâminas atravessam inimigos.
 vida=4
 # efeitos do fx.png (coluna:linha)
@@ -24,7 +24,7 @@ hab=Katana.rastro;FF8FA0FF;D9304F00
 arma=Lâmina do Horizonte
 arma_texto=Combo de três golpes: dois cortes largos em volta de você e uma onda gigante que atravessa tudo.
 arma_base=RevolverData
-arma_ppu=40
+arma_ppu=44
 # funcionamento proprio (veja packs/README.md)
 tipo=combo
 balas=RevolverData,RevolverData,RevolverData
