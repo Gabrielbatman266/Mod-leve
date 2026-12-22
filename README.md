@@ -43,7 +43,7 @@ Cada arma nova tem funcionamento próprio, cinco upgrades e três evoluções (n
 
 - **Kenji, Lâmina do Horizonte**: combo de dois cortes e uma onda.
 - **Tomo, Grimório Antigo**: selos no chão que atiram sozinhos.
-- **Rin, Machado Glacial**: machado que vai, volta e devolve a munição.
+- **Rin, Machado Glacial**: machado que vai, volta e devolve um arremesso por pente.
 
 A pasta `packs/` tem personagens com arma, efeitos e upgrades próprios, que o jogo baixa sozinho. Veja `packs/README.md` para criar outros.
 

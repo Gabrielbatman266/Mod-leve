@@ -1005,19 +1005,20 @@ struct Shot {
 };
 static std::vector<Shot> gShots;
 static float gAimX = 1, gAimY = 0;
-static int gLastAmmo = -1;
+static int gLastAmmo = -1, gRefund = 0;         // gRefund: municao ja devolvida neste pente
+static float gExtra = 1;                           // corrige o dano dos golpes extras para a base da arma
 
 static float M(const Mec &m, const char *k) { auto i = m.find(k); return i == m.end() ? 0 : i->second; }
 
 // "dano*1.3,petalas+2,ondas=1"
 static void applyOps(Mec &m, const std::string &ops) {
     for (auto &o : split(ops, ',')) {
-        size_t i = o.find_first_of("*+=");
+        size_t i = o.find_first_of("*+-=");
         if (i == std::string::npos || i == 0) continue;
         float v = strtof(o.c_str() + i + 1, nullptr);
         if (!std::isfinite(v)) continue;
         float &x = m[o.substr(0, i)];
-        x = o[i] == '*' ? x * v : o[i] == '+' ? x + v : v;
+        x = o[i] == '*' ? x * v : o[i] == '+' ? x + v : o[i] == '-' ? x - v : v;
         x = clampf(x, -100000, 100000);
     }
 }
@@ -1094,6 +1095,7 @@ static Shot *spawn(const Pack &p, Obj gun, int kind, V3 at, float ang, float dmg
     putRef(rec, fProjectileRecipe_objectPoolTag, il2cpp_string_new(bulletTag(p, kind).c_str()));
     float dir[2] = {cosf(ang), sinf(ang)};
     uint8_t sec = 1;
+    dmg *= gExtra;
     void *a[] = {rec, dir, &at, &dmg, &sec};
     Shot *s = track(call(mProjectileFactory_SpawnProjectile5, fac, a), kind, true);
     if (!s) return nullptr;
@@ -1191,6 +1193,8 @@ static void runMec(Obj player, Obj gun, Obj ammo, Obj gunData, bool paused) {
     if (paused) return;
     Mec m = mecOf(*p, evoOf(gGunKey));
     V3 me = posOf(call(mComponent_get_transform0, player));
+    if (auto f = gFused.find(gGunKey); f != gFused.end() && !f->second.bullets.empty())
+        gExtra = clampf(M(m, "dano"), .1f, 100000) / fmaxf(.1f, f->second.bullets[gBulletAt % f->second.bullets.size()].dmg);
     float size = clampf(M(m, "tamanho"), .3f, 6), speed = clampf(M(m, "velocidade"), 1, 60);
 
     if (gShotNow) {                                // adota os tiros que acabaram de sair da arma
@@ -1217,13 +1221,14 @@ static void runMec(Obj player, Obj gun, Obj ammo, Obj gunData, bool paused) {
             else {
                 sizeOf(*s, o, size, .5f * size);
                 float ang = s->ang; V3 at = s->pos;
-                if (M(m, "espelho") > 0) spawn(*p, gun, 0, at, ang + (float)M_PI, 1, size, .5f * size);
+                if (M(m, "espelho") > 0) spawn(*p, gun, 0, at, ang + (float)M_PI, fminf(1, M(m, "espelho")), size, .5f * size);
             }
         }
     }
     int now = callV<int32_t>(mAmmo_get_amount0, ammo, 0);
     if (p->type == COMBO && gLastAmmo > 0 && now == 0)
-        for (int i = 0, k = std::min(36, (int)M(m, "iaido")); i < k; i++) spawn(*p, gun, 2, me, i * 2 * (float)M_PI / k, 1.2f, size, .6f * size);
+        for (int i = 0, k = std::min(36, (int)M(m, "iaido")); i < k; i++) spawn(*p, gun, 2, me, i * 2 * (float)M_PI / k, .7f, size, .6f * size);
+    if (now > gLastAmmo + 1 || (gLastAmmo <= 0 && now > 0)) gRefund = 0;          // recarregou
     gLastAmmo = now;
 
     static float turn = 0;                         // giro comum: os selos ficam espalhados por igual
@@ -1255,6 +1260,7 @@ static void runMec(Obj player, Obj gun, Obj ammo, Obj gunData, bool paused) {
                 turnTo(proj, s.ang);
                 done = s.age >= life;
             } else if (s.kind == 3) {              // petala: persegue
+                if (!s.step) { s.step = 1; put<int32_t>(proj, fProjectile_piercing, 0); }
                 V3 e;
                 float turn = s.age < .15f ? 0 : 11;
                 if (nearest(tr, e)) steer(s, proj, at, e, 10, turn, dt); else vel(proj, cosf(s.ang) * 6, sinf(s.ang) * 6);
@@ -1327,7 +1333,7 @@ static void runMec(Obj player, Obj gun, Obj ammo, Obj gunData, bool paused) {
                 }
                 if (s.step == 2 && (hold <= 0 || s.next <= 0)) {
                     done = true;
-                    if (!s.extra && M(m, "devolve") > 0) callI(mAmmo_GainAmmo1, ammo, 1);
+                    if (!s.extra && gLastAmmo > 0 && gRefund < (int)M(m, "devolve")) { gRefund++; gLastAmmo++; callI(mAmmo_GainAmmo1, ammo, 1); }   // limite por pente: senao nunca acaba
                 }
             }
             float trail = M(m, "rastro");
@@ -1341,6 +1347,7 @@ static void runMec(Obj player, Obj gun, Obj ammo, Obj gunData, bool paused) {
             turnTo(proj, s.ang); face = -s.age * 17; zoom = size / 1.15f;
             done |= s.age > 7;
         } else {                                   // estilhaco
+            if (!s.step) { s.step = 1; put<int32_t>(proj, fProjectile_piercing, 1); }
             vel(proj, cosf(s.ang) * 11, sinf(s.ang) * 11);
             turnTo(proj, s.ang);
             done = s.age > .5f;
