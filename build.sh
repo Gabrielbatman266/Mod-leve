@@ -9,7 +9,7 @@ javac -nowarn --release 8 -cp "$ANDROID_JAR" -d build/classes java/com/modleve/*
 python3 - <<'FIM'
 import pathlib, zipfile
 with zipfile.ZipFile('build/packs.zip', 'w', zipfile.ZIP_DEFLATED) as z:
-    for h in ('guardiao',):
+    for h in ('guardiao', 'engenheiro'):
         for f in sorted(pathlib.Path('packs', h).iterdir()):
             if f.suffix in ('.txt', '.png'): z.writestr(zipfile.ZipInfo(f'{h}/{f.name}'), f.read_bytes(), zipfile.ZIP_DEFLATED)
 FIM

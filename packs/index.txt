@@ -3,3 +3,4 @@ andarilho
 ninja-gelo
 necromante
 guardiao
+engenheiro

@@ -19,6 +19,7 @@ O nome da pasta aceita letras minúsculas, números e hífen. Cada PNG pode ter 
 - `bumerangue`: vai e volta. Números: `alcance`, `estilhacos`, `devolve`, `orbita`, `rastro`, `espelho`.
 - `almas`: levanta os mortos. Números: `corpos` (acertos por morto), `exercito` (mortos ao mesmo tempo), `duracao`, `forca`, `cadencia`, `passo`, `atravessa`, `almas` (chance de soltar alma). Com `monstros=1` o morto usa o desenho do inimigo mais próximo, recolorido na hora; com `monstros=0` usa o desenho do pacote. `mutante=1` junta tudo em um gigante e `foice=1` troca a adaga por uma foice que gira.
 - `florada`: quatro tiros em ciclo (duas rajadas, um pólen que junta os inimigos e um chicote que os traz) e uma transformação. Quando o chicote passa com um pólen aberto, nasce ali uma explosão extra (`desenho` 9). Números: `constelacao` (dano dela), `petalas` (por rajada), `raio`, `forca` e `polen` (tamanho, puxão e segundos do pólen), `polens` (extras), `explosao`, `alcance`, `aperto` e `chicotes` (do chicote), `carga` (acertos para transformar), `duracao`, `flores` (inimigos atingidos por vez no jardim) e `redemoinhos`. Quem tem muita vida é puxado mais devagar, e chefes quase não saem do lugar.
+- `torreta`: o primeiro de cada cinco tiros é uma planta que cai e vira torreta; os outros são rebites. Os tipos se revezam: Agulheira, Morteiro e Farol. Números: `torretas` (ao mesmo tempo), `duracao`, `cadencia`, `bombas` e `raio` (Morteiro), `alcance` e `giro` (feixe do Farol), `atravessa` (rebites), `explode=1` (explosão ao sair), `orbita=1` (voam em volta do herói) e `raios=1` (cerca elétrica). No limite, a planta troca a torreta que ficou longe ou conserta a mais antiga. `desenho` 2 tem 5 direções (de cima para baixo) com 3 quadros cada; 3 tem 4 quadros parado e 4 atirando; 4 tem 8 direções da luz; 10 a 12 são as torretas nascendo. Bala solta usa o 0.
 
 Todos aceitam `dano`, `intervalo`, `pente`, `recarga`, `tiros`, `abertura`, `velocidade`, `empurrao`, `perfurar` e `tamanho`.
 
@@ -26,7 +27,7 @@ Aparência: `desenho=tipo;linha,quadros;ms;volta` anima cada golpe, `fantasma` d
 
 `melhoria=Nome;Texto;campo*1.3,campo+1` vai até o nível 5. `evolucao=Nome;Texto;campo=1;coluna:linha` (três por arma) aparece na tela de evolução do jogo com o ícone indicado.
 
-Os heróis são desenhados por `tools/gera_herois.py` (corpo e retrato), as armas e efeitos por `tools/gera_efeitos.py` e as habilidades por `tools/gera_habilidades.py`. Morvan e Akin têm um script só deles: `tools/gera_necromante.py` e `tools/gera_guardiao.py`.
+Os heróis são desenhados por `tools/gera_herois.py` (corpo e retrato), as armas e efeitos por `tools/gera_efeitos.py` e as habilidades por `tools/gera_habilidades.py`. Morvan, Akin e Ravi têm um script só deles: `tools/gera_necromante.py`, `tools/gera_guardiao.py` e `tools/gera_engenheiro.py`.
 
 ## Visual das evoluções
 
