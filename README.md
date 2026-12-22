@@ -44,6 +44,7 @@ Cada arma nova tem funcionamento próprio, cinco upgrades e três evoluções (n
 - **Kenji, Lâmina do Horizonte**: combo de dois cortes e uma onda.
 - **Tomo, Grimório Antigo**: selos no chão que atiram sozinhos.
 - **Rin, Machado Glacial**: machado que vai, volta e devolve um arremesso por pente.
+- **Morvan, Adaga do Coveiro**: necromante. A cada alguns acertos, um inimigo volta dos mortos e luta por ele, usando o desenho do próprio monstro recolorido na hora, no celular.
 
 A pasta `packs/` tem personagens com arma, efeitos e upgrades próprios, que o jogo baixa sozinho. Veja `packs/README.md` para criar outros.
 

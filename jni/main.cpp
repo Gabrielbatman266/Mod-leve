@@ -133,6 +133,8 @@ API(X)
   C(SpriteFX, CS, "flanne", "SpriteFX") \
   C(ProjectileOnShoot, CS, "flanne.PowerupSystem", "ProjectileOnShoot") \
   C(SpawnSummonOnReload, CS, "flanne", "SpawnSummonOnReload") \
+  C(SummonOnEnemyDeath, CS, "flanne.PowerupSystem", "SummonOnEnemyDeath") \
+  C(SpawnSummonPassive, CS, "flanne", "SpawnSummonPassive") \
   C(SkillPassive, CS, "flanne.CharacterPassives", "SkillPassive") \
   C(ShadowClonePassive, CS, "flanne.CharacterPassives", "ShadowClonePassive") \
   C(ShootingSummon, CS, "flanne", "ShootingSummon") \
@@ -281,7 +283,7 @@ METHODS(F)
   D(CharacterData, portrait) D(BaseStaticData, nameStringID) D(BaseStaticData, descriptionStringID) \
   D(TagLayerUtil, bulletAtkMask) D(Projectile, radiu) D(Projectile, move) D(Projectile, hitCollider) D(Projectile, isSecondary) D(Projectile, piercing) \
   D(ProjectileFactory, SharedInstance) D(ProjectileRecipe, objectPoolTag) D(ProjectileRecipe, size) D(ProjectileRecipe, projectileSpeed) D(ProjectileRecipe, bounce) D(ProjectileRecipe, piercing) \
-  D(SpriteFX, sprites) D(SpriteFX, secPerFrame) D(SpriteFX, loop) D(ProjectileOnShoot, projectilePrefab) D(SpawnSummonOnReload, summonPrefab) \
+  D(SpriteFX, sprites) D(SpriteFX, secPerFrame) D(SpriteFX, loop) D(ProjectileOnShoot, projectilePrefab) D(SpawnSummonOnReload, summonPrefab) D(SummonOnEnemyDeath, summonPrefab) D(SpawnSummonPassive, summonPrefab) \
   D(SkillPassive, SkillSpt) D(ShadowClonePassive, shadowClone) D(ShootingSummon, projectilePrefab) \
   D(SpriteTrail, mTrailObject) D(SpriteTrailObject, mStartColor) D(SpriteTrailObject, mEndColor) \
   D(MoveComponent2D, _vector) D(MoveComponent2D, rotateTowardsMove) D(MoveComponent2D, drag) D(TimeToLive, lifetime) \
@@ -626,7 +628,7 @@ struct Hab { Frames f; int ms = 80; uint32_t from = 0, to = 0; };   // visual pr
 struct Pack {
     std::map<int, Draw> draw;
     std::map<std::string, Hab> hab;
-    int type = 0;                                  // 0 = bala comum; senao COMBO, SEAL, BOOMERANG
+    int type = 0;                                  // 0 = bala comum; senao COMBO, SEAL, BOOMERANG, SOULS
     Mec mec;
     std::vector<Evolution> evos;
     std::string id, dir;
@@ -729,7 +731,7 @@ static bool parsePack(const std::string &dir, const std::string &id, Pack &p) {
             p.hab[u[0]] = h;
         }
         else if (k == "fx_icone") p.fx[4] = frames(v);
-        else if (k == "tipo") p.type = v == "combo" ? 1 : v == "selo" ? 2 : v == "bumerangue" ? 3 : 0;
+        else if (k == "tipo") p.type = v == "combo" ? 1 : v == "selo" ? 2 : v == "bumerangue" ? 3 : v == "almas" ? 4 : 0;
         else if (k == "mec") {
             for (auto &q : split(v, ',')) if (size_t i = q.find('='); i != std::string::npos && i > 0) p.mec[q.substr(0, i)] = clampf(strtof(q.c_str() + i + 1, nullptr), -100000, 100000);
         } else if (k == "melhoria" && p.ups.size() < 12) {
@@ -816,8 +818,8 @@ static Obj loadTexture(const std::string &path, int &w, int &h) {
     callI(mUObject_set_hideFlags1, t, 61);               // nao some na troca de fase
     return t;
 }
-static Obj makeSprite(Obj tex, float x, float y, float w, float h, float ppu) {
-    float r[4] = {x, y, w, h}, piv[2] = {.5f, .5f};
+static Obj makeSprite(Obj tex, float x, float y, float w, float h, float ppu, float px = .5f) {
+    float r[4] = {x, y, w, h}, piv[2] = {px, .5f};
     void *a[] = {tex, r, piv, &ppu};
     Obj s = call(mSprite_Create4, nullptr, a);
     if (s) callI(mUObject_set_hideFlags1, s, 61);
@@ -1040,19 +1042,26 @@ static std::string gunKey(Obj data) {
 
 // ---------------------------------------------------------------- armas com funcionamento proprio
 // O tiro do jogo sai normalmente (municao, som e upgrades continuam valendo) e aqui a gente assume a direcao dele.
-enum { COMBO = 1, SEAL, BOOMERANG };
+enum { COMBO = 1, SEAL, BOOMERANG, SOULS };
+enum { WILD = 20 };                                // bala solta por upgrade do jogo (ao recarregar, no ultimo tiro, para tras...)
 struct Shot {
     uintptr_t proj, go, tr;
     int kind, step;                                // kind = desenho (quadro de fx_bala); step = fase do movimento
     float age, next, ang, size, reach, sweep;      // reach: raio do dano; sweep: tempo ate varrer a area de novo
     V3 pos, dir, see;                              // see: posicao suavizada do desenho
+    uintptr_t glow;                                // contorno dos mortos-vivos
     uintptr_t sr, art;                             // desenho e o transform dele
     float ghost, kick, late;                       // kick: pulo ao atirar; late: segundos sem perseguir depois de bater
-    int shown, left;
+    int shown, left, pose;                         // pose: animacao atual dos invocados
+    float clock; bool flip;
+    int body;                                      // monstro do jogo que voltou a vida: 1 + indice em gRaised; 0 = desenho do pacote
     bool extra;                                    // nao foi um tiro da arma: nao devolve municao
 };
 static std::vector<Shot> gShots;
 static float gAimX = 1, gAimY = 0;
+static V3 gLast;                                   // onde a adaga parou
+static int gOwed = 0;                              // acertos finais ainda nao contados
+static float gCorpses = 0;                         // acertos acumulados do necromante
 static int gLastAmmo = -1, gRefund = 0;         // gRefund: municao ja devolvida neste pente
 static float gExtra = 1;                           // corrige o dano dos golpes extras para a base da arma
 
@@ -1132,7 +1141,7 @@ static Shot *track(Obj proj, int kind, bool extra) {
     gShots.push_back(s);
     return &gShots.back();
 }
-static void forget(Shot &s) { il2cpp_gchandle_free(s.proj); il2cpp_gchandle_free(s.go); il2cpp_gchandle_free(s.tr); if (s.sr) { il2cpp_gchandle_free(s.sr); il2cpp_gchandle_free(s.art); } s.proj = 0; }
+static void forget(Shot &s) { il2cpp_gchandle_free(s.proj); il2cpp_gchandle_free(s.go); il2cpp_gchandle_free(s.tr); if (s.glow) il2cpp_gchandle_free(s.glow); if (s.sr) { il2cpp_gchandle_free(s.sr); il2cpp_gchandle_free(s.art); } s.proj = 0; }
 static void release(Shot &s) {
     Obj t = il2cpp_gchandle_get_target(s.tr), pool = getStatic<Obj>(kObjectPooler, fObjectPooler_SharedInstance);
     if (t && pool) callO(mObjectPooler_Release1, pool, t);
@@ -1156,21 +1165,94 @@ static Shot *spawn(const Pack &p, Obj gun, int kind, V3 at, float ang, float dmg
 }
 
 // poe o desenho na tela: quadro da animacao, posicao suave (a fisica anda a 50 por segundo), angulo e tamanho
-static void show(Pack &p, Shot &s, int look, V3 at, float ang, float size, float dt) {
+static void show(Pack &p, Shot &s, int look, V3 at, float ang, float size, float dt, float clock = -1) {
     auto it = p.draw.find(look);
     Obj sr = s.sr ? il2cpp_gchandle_get_target(s.sr) : nullptr, art = s.art ? il2cpp_gchandle_get_target(s.art) : nullptr;
     if (it == p.draw.end() || !sr || !art || it->second.f.empty()) return;
     Draw &d = it->second;
-    int n = d.f.size(), k = (int)(s.age * 1000 / d.ms);
+    int n = d.f.size(), k = (int)((clock < 0 ? s.age : clock) * 1000 / d.ms);
     if (k >= n) k = d.from < 0 ? n - 1 : d.from + (k - d.from) % (n - d.from);
     int id = look * 100 + k;
     if (id != s.shown) if (Obj f = fxFrame(p, d.f[k], skinOf(p))) { s.shown = id; callO(mSpriteRenderer_set_sprite1, sr, f); }
-    scaleTo(art, size / fmaxf(.05f, s.size));
+    float z = size / fmaxf(.05f, s.size), v3[3] = {s.flip ? -z : z, z, 1};
+    void *za[] = {v3};
+    call(mTransform_set_localScale1, art, za);
     place(art, at, spin(ang));
     if (!d.ghost.empty() && (s.ghost += dt) * 1000 >= d.every) { s.ghost = 0; play(p, d.ghost, at, spin(ang), d.ghostMs, false, size, 1); }
 }
 
-static bool nearest(Obj tr, V3 &out) {
+// ---------------- mortos-vivos: o desenho e do proprio inimigo do jogo, com outra cor e contorno aceso
+struct Raised { std::string name; std::vector<uintptr_t> f; };
+static std::vector<Raised> gRaised;
+static uintptr_t gGlowMold;                        // SpriteRenderer de cor chapada (o do rastro do dash): vira o contorno
+static int raiseBody(Obj enemy) {
+    Obj sp = nullptr;
+    for (Obj x : parts(call(mComponent_get_gameObject0, enemy), kSpriteRenderer)) { Obj q = call(mSpriteRenderer_get_sprite0, x); if (q && asset(q) != "T_Circle") { sp = q; break; } }
+    if (!sp) return 0;
+    std::string n = asset(sp), base = n;
+    size_t u = n.find_last_of('_');
+    if (u != std::string::npos && u + 1 < n.size() && n.find_first_not_of("0123456789", u + 1) == std::string::npos) base = n.substr(0, u + 1);
+    for (size_t i = 0; i < gRaised.size(); i++) if (gRaised[i].name == base) return i + 1;
+    if (gRaised.size() >= 40) return 0;
+    std::map<int, Obj> frames;                     // quadros irmaos: "Nome_0", "Nome_1"...
+    if (base != n) for (Obj q : allOf(kSprite)) {
+        std::string m = asset(q);
+        if (m.size() > base.size() && m.size() < base.size() + 3 && !m.compare(0, base.size(), base) && m.find_first_not_of("0123456789", base.size()) == std::string::npos) frames[atoi(m.c_str() + base.size())] = q;
+    }
+    if (frames.empty()) frames[0] = sp;
+    Raised b{base, {}};
+    for (auto &q : frames) if (b.f.size() < 12) b.f.push_back(il2cpp_gchandle_new(q.second, false));
+    gRaised.push_back(b);
+    return gRaised.size();
+}
+static Obj glowOf(Obj art) {                       // contorno guardado como filho do desenho
+    for (Obj x : parts(call(mComponent_get_gameObject0, art), kSpriteRenderer)) { Obj g = call(mComponent_get_gameObject0, x); if (asset(g).find("ModLeveBrilho") != std::string::npos) return x; }
+    if (!gGlowMold || !il2cpp_gchandle_get_target(gGlowMold)) {
+        for (Obj c : allOf(kCharacterData)) if (asset(c) == "Hina") for (Obj t : parts(get<Obj>(c, fCharacterData_passivePrefab), kSpriteTrail)) if (Obj o = get<Obj>(t, fSpriteTrail_mTrailObject)) gGlowMold = il2cpp_gchandle_new(o, false);
+        if (!gGlowMold) return nullptr;
+    }
+    Obj go = cloneUnder(il2cpp_gchandle_get_target(gGlowMold), art);
+    if (!go) return nullptr;
+    callO(mUObject_set_name1, go, il2cpp_string_new("ModLeveBrilho"));
+    callI(mGameObject_set_layer1, go, 9);           // mesma camada das balas: aparece na neblina
+    for (Obj x : parts(go, kSpriteTrailObject)) enable(x, false);
+    auto r = parts(go, kSpriteRenderer);
+    return r.empty() ? nullptr : r[0];
+}
+static void showBody(Pack &p, Shot &s, V3 at, float size, float walk) {
+    Obj sr = s.sr ? il2cpp_gchandle_get_target(s.sr) : nullptr, art = s.art ? il2cpp_gchandle_get_target(s.art) : nullptr;
+    if (!sr || !art || s.body > (int)gRaised.size()) return;
+    Raised &b = gRaised[s.body - 1];
+    Obj f = il2cpp_gchandle_get_target(b.f[(size_t)(s.age * 7) % b.f.size()]);
+    if (!f) return;
+    float z = size / fmaxf(.05f, s.size), sx = 1, sy = 1, tilt = 0;
+    if (s.pose == 5) { float t = easeOut(s.clock / .56f); sy = .12f + .88f * pop(s.clock / .56f); sx = 1.35f - .35f * t; at.y -= .4f * (1 - t); }        // sai do chao
+    else if (s.pose == 6) { float t = sinf(clampf(s.clock / .4f, 0, 1) * (float)M_PI); sx = 1 + .25f * t; sy = 1 - .12f * t; at.x += (s.flip ? -.42f : .42f) * t; tilt = (s.flip ? .3f : -.3f) * t; }      // bote
+    else if (walk > .1f) { float t = sinf(s.age * 11); sy = 1 + .07f * t; sx = 1 - .05f * t; at.y += .05f * fabsf(t); }
+    static const V4 body[4] = {{.72f, 1, .42f, 1}, {1, .86f, .45f, 1}, {.5f, .95f, 1, 1}, {1, .5f, .62f, 1}}, edge[4] = {{.62f, .95f, .2f, .9f}, {1, .8f, .25f, .9f}, {.4f, .94f, .88f, .9f}, {.95f, .3f, .45f, .9f}};
+    int k = skinOf(p) & 3;
+    if (s.shown != -7) {                           // primeira vez: cor e contorno
+        s.shown = -7;
+        void *c[] = {(void *)&body[k]};
+        call(mSpriteRenderer_set_color1, sr, c);
+    }
+    callO(mSpriteRenderer_set_sprite1, sr, f);
+    float v3[3] = {(s.flip ? -z : z) * sx, z * sy, 1};
+    void *za[] = {v3};
+    call(mTransform_set_localScale1, art, za);
+    place(art, at, spin(tilt));
+    if (Obj g = s.glow ? il2cpp_gchandle_get_target(s.glow) : nullptr) {
+        callO(mSpriteRenderer_set_sprite1, g, f);
+        Obj t = call(mComponent_get_transform0, g);
+        V4 e = edge[k];
+        e.w = .65f + .25f * sinf(s.age * 5);
+        void *c[] = {&e};
+        call(mSpriteRenderer_set_color1, g, c);
+        scaleTo(t, 1.15f);
+        place(t, at, spin(tilt));
+    }
+}
+static bool nearest(Obj tr, V3 &out, Obj *who = nullptr) {
     Obj pool = getStatic<Obj>(kObjectPooler, fObjectPooler_SharedInstance);
     void *a[] = {tr};
     Obj t = pool ? call(mObjectPooler_GetNearEnmey1, pool, a) : nullptr;
@@ -1178,6 +1260,7 @@ static bool nearest(Obj tr, V3 &out) {
     Obj go = call(mComponent_get_gameObject0, t);
     if (!go || !callV<uint8_t>(mGameObject_get_activeSelf0, go, 0)) return false;
     out = posOf(t);
+    if (who) *who = t;
     return true;
 }
 static void steer(Shot &s, Obj proj, V3 at, V3 to, float speed, float turn, float dt) {
@@ -1209,16 +1292,16 @@ static void hitAgain(Obj proj) {                   // libera os inimigos ja atin
 }
 
 // A bala comum so enxerga um inimigo por vez; os golpes grandes acertam todos na area (mesma receita do MultiProjectile do jogo).
-static void hitArea(Pack &p, Obj proj, Obj go, V3 at, float radius) {
+static int hitArea(Pack &p, Obj proj, Obj go, V3 at, float radius) {
     Obj set = get<Obj>(proj, fProjectile_hitCollider);
-    if (!set) return;
+    if (!set) return 0;
     static Klass k = nullptr;
     static Method *has = nullptr, *add = nullptr;
     if (k != il2cpp_object_get_class(set)) {
         k = il2cpp_object_get_class(set);
         has = findMethod(k, "Contains", 1, ""); add = findMethod(k, "Add", 1, "");
     }
-    if (!has || !add) return;
+    if (!has || !add) return 0;
     float c[2] = {at.x, at.y};
     int32_t mask = getStatic<int32_t>(kTagLayerUtil, fTagLayerUtil_bulletAtkMask);
     void *a[] = {c, &radius, &mask};
@@ -1235,8 +1318,9 @@ static void hitArea(Pack &p, Obj proj, Obj go, V3 at, float radius) {
         V3 e = posOf(call(mComponent_get_transform0, col));
         if (sparks++ < 3) play(p, p.fx[FX_HIT], e, spin((float)(rand() % 628) / 100), 38, false);
         call(mProjectile_OnTrigger2, proj, h);
-        if (!callV<uint8_t>(mGameObject_get_activeSelf0, go, 0)) return;          // acabou a perfuracao
+        if (!callV<uint8_t>(mGameObject_get_activeSelf0, go, 0)) return sparks;          // acabou a perfuracao
     }
+    return sparks;
 }
 
 static void endShots() { for (auto &s : gShots) if (s.proj) release(s); gShots.clear(); }
@@ -1264,25 +1348,35 @@ static void runMec(Obj player, Obj gun, Obj ammo, Obj gunData, bool paused) {
         gExtra = clampf(M(m, "dano"), .1f, 100000) / fmaxf(.1f, f->second.bullets[gBulletAt % f->second.bullets.size()].dmg);
     float size = clampf(M(m, "tamanho") * gSt.size, .3f, 6), speed = clampf(M(m, "velocidade") * gSt.speed, 1, 60);
 
-    if (gShotNow) {                                // adota os tiros que acabaram de sair da arma
+    {                                              // adota as balas da arma que acabaram de nascer
         std::set<Obj> known;
         for (auto &s : gShots) known.insert(il2cpp_gchandle_get_target(s.proj));
         void *a[] = {typeOf(kProjectile)};
         std::string prefix = "ModLeve-" + p->id + "-";
-        std::vector<std::pair<Obj, int>> fresh;
+        std::vector<std::pair<Obj, int>> fresh, loose;
         for (Obj o : arr(call(mUObject_FindObjectsOfType1, nullptr, a))) {
-            if (known.count(o) || get<uint8_t>(o, fProjectile_isSecondary)) continue;
+            if (known.count(o)) continue;
             std::string name = asset(o);
             if (name.compare(0, prefix.size(), prefix)) continue;
-            fresh.push_back({o, atoi(name.c_str() + prefix.size())});
+            (gShotNow && !get<uint8_t>(o, fProjectile_isSecondary) ? fresh : loose).push_back({o, atoi(name.c_str() + prefix.size())});
         }
+        if ((int)fresh.size() > gSt.shots) {       // no mesmo quadro saiu tiro e bala de upgrade: os da arma sao os mais perto da mira
+            Obj go = call(mGun_get_gunObj0, gun);
+            V4 q = go ? callV<V4>(mTransform_get_rotation0, call(mGameObject_get_transform0, go), V4{0, 0, 0, 1}) : V4{0, 0, 0, 1};
+            float mx = 1 - 2 * (q.y * q.y + q.z * q.z), my = 2 * (q.x * q.y + q.w * q.z);
+            auto off = [&](Obj o) { struct { float x, y; } v = get<decltype(v)>(get<Obj>(o, fProjectile_move), fMoveComponent2D__vector); return -(v.x * mx + v.y * my) / fmaxf(.01f, sqrtf(v.x * v.x + v.y * v.y)); };
+            std::stable_sort(fresh.begin(), fresh.end(), [&](auto &x, auto &y) { return off(x.first) < off(y.first); });
+            loose.insert(loose.end(), fresh.begin() + gSt.shots, fresh.end());
+            fresh.resize(gSt.shots);
+        }
+        for (auto &f : loose) if (Shot *s = track(f.first, WILD, true)) { sizeOf(*s, f.first, gSt.size, .28f * gSt.size); extra(*s, f.first, 0); }
         float ax = 0, ay = 0;
         size_t had = gShots.size();
         for (auto &f : fresh) { Shot *s = track(f.first, f.second, false); if (!s) break; ax += s->dir.x; ay += s->dir.y; }
         if (fabsf(ax) + fabsf(ay) > .2f) { float l = sqrtf(ax * ax + ay * ay); gAimX = ax / l; gAimY = ay / l; }
         float aim = atan2f(gAimY, gAimX);
         int n = gShots.size() - had;
-        for (int q = 0; q < n; q++) {
+        for (int q = 0; q < n && gShotNow; q++) {
             Shot &s = gShots[had + q];
             Obj o = il2cpp_gchandle_get_target(s.proj);
             float mid = q - (n - 1) / 2.f;
@@ -1296,6 +1390,10 @@ static void runMec(Obj player, Obj gun, Obj ammo, Obj gunData, bool paused) {
                 V3 at = s.pos;                                                      // spawn pode mover o vetor: daqui em diante so copias
                 int petals = (int)(M(m, "petala_golpe") + (kind == 2 ? M(m, "petalas") + gSt.bounce : 0));
                 for (int i = 0; i < std::min(petals, 16); i++) spawn(*p, gun, 3, at, ang + (i - (petals - 1) / 2.f) * .45f, .35f, .8f, .22f);
+            } else if (p->type == SOULS) {
+                s.ang = aim + mid * fminf(.3f, 2.4f / n);
+                if (M(m, "foice") > 0) { s.kind = 3; s.dir.z = s.ang + (q % 2 ? (float)M_PI : 0); sizeOf(s, o, size, .8f * size); }
+                else { sizeOf(s, o, size, .3f * size); extra(s, o, (int)M(m, "atravessa")); }
             } else if (p->type == SEAL) {
                 s.ang = aim + mid * fminf(.55f, 3.6f / n);                          // abre em leque para os selos nao cairem uns sobre os outros
                 sizeOf(s, o, size, .5f * size);
@@ -1329,7 +1427,7 @@ static void runMec(Obj player, Obj gun, Obj ammo, Obj gunData, bool paused) {
         Shot s = gShots[i];                        // copia: spawn() pode realocar a lista
         Obj proj = il2cpp_gchandle_get_target(s.proj), go = il2cpp_gchandle_get_target(s.go), tr = il2cpp_gchandle_get_target(s.tr);
         if (!proj || !go || !callV<uint8_t>(mGameObject_get_activeSelf0, go, 0)) {       // o jogo ja recolheu: bateu ou saiu da tela
-            if (fabsf(s.see.x - me.x) < 11 && fabsf(s.see.y - me.y) < 6) play(*p, p->fx[FX_HIT], s.see, spin(s.ang), 38, false);
+            if (fabsf(s.see.x - me.x) < 11 && fabsf(s.see.y - me.y) < 6) { play(*p, p->fx[FX_HIT], s.see, spin(s.ang), 38, false); if (p->type == SOULS && s.kind == 0) gLast = s.see, gOwed++; }
             forget(s); gShots[i] = s; continue;
         }
         s.age += dt;
@@ -1337,7 +1435,96 @@ static void runMec(Obj player, Obj gun, Obj ammo, Obj gunData, bool paused) {
         bool done = false, pinned = false;         // pinned: o desenho fica preso no heroi
         int look = s.kind;
         float face = s.ang, zoom = 1;
-        if (p->type == COMBO) {
+        if (s.kind == WILD) {                      // voa reto para onde o upgrade mandou, com cara de bala e nao do golpe principal
+            hitting(s, proj, dt);
+            vel(proj, cosf(s.ang) * 13 * gSt.speed, sinf(s.ang) * 13 * gSt.speed);
+            turnTo(proj, s.ang);
+            look = p->type == COMBO ? 2 : p->type == SOULS ? 0 : 1;
+            zoom = gSt.size * (.4f + .6f * pop(s.age / .1f)) * (p->type == COMBO ? .42f : p->type == BOOMERANG ? 1.25f : 1);
+            done = s.age > .95f;
+        } else if (p->type == SOULS) {
+            float force = clampf(M(m, "forca"), .05f, 20);
+            auto reap = [&](int hits, V3 e) {      // acertos soltam almas e enchem a conta para levantar mais um
+                for (int h = 0; h < hits; h++) {
+                    int souls = (int)(M(m, "almas") + (rand() % 1000) / 1000.f);
+                    for (int j = 0; j < std::min(4, souls); j++) spawn(*p, gun, 1, e, s.ang + 2.2f + (rand() % 180) / 100.f, .5f, .8f, .24f);
+                    if (++gCorpses < M(m, "corpos")) continue;
+                    gCorpses = 0;
+                    int cap = M(m, "mutante") > 0 ? 1 + (gSt.shots - 1) / 2 : std::min(14, (int)M(m, "exercito") + (gSt.shots - 1) * 2), have = 0;
+                    Shot *old = nullptr;
+                    for (auto &x : gShots) if (x.proj && x.kind == 2) { have++; if (!old || x.age > old->age) old = &x; }
+                    if (have < cap) { if (Shot *x = spawn(*p, gun, 2, {e.x, e.y, 0}, 0, force, 1, .01f)) {
+                        x->pose = 5; x->next = .3f; x->dir.z = 1; x->step = 0;
+                        V3 w; Obj who = nullptr, sr = x->sr ? il2cpp_gchandle_get_target(x->sr) : nullptr, art = x->art ? il2cpp_gchandle_get_target(x->art) : nullptr;
+                        int look = (int)M(m, "monstros");       // 1 = volta o proprio inimigo; 0 = desenho do pacote
+                        if (look && nearest(tr, w, &who) && who) x->body = raiseBody(who);
+                        if (sr && art) {
+                            Obj g = glowOf(art);
+                            if (g) { uint8_t on = x->body > 0; void *q[] = {&on}; call(mRenderer_set_enabled1, g, q); callI(mRenderer_set_sortingOrder1, g, 2); x->glow = il2cpp_gchandle_new(g, false); }
+                            V4 w1{1, 1, 1, 1};
+                            void *c[] = {&w1};
+                            call(mSpriteRenderer_set_color1, sr, c);
+                        }
+                    } }
+                    else if (old) { old->dir.z = fminf(M(m, "mutante") > 0 ? 1.6f : 1.15f, old->dir.z + (M(m, "mutante") > 0 ? .1f : .03f)); if (&*old != &gShots[i]) old->age = fminf(old->age, .6f); }   // cheio: alimenta o mais antigo
+                }
+            };
+            if (s.kind == 0) {                     // adaga espectral
+                int was = s.left;
+                hitting(s, proj, dt);
+                if (gOwed) { reap(gOwed, gLast); gOwed = 0; }
+                if (s.left < was) reap(was - s.left, at);
+                float far = clampf(M(m, "alcance"), 1, 12) / speed;
+                vel(proj, cosf(s.ang) * speed * (1.25f - .6f * s.age / far), sinf(s.ang) * speed * (1.25f - .6f * s.age / far));
+                turnTo(proj, s.ang);
+                zoom = size * (.5f + .5f * pop(s.age / .12f));
+                done = s.age > far;
+            } else if (s.kind == 1) {              // alma: sobe, faz a curva e persegue
+                if (!s.step) { s.step = 1; extra(s, proj, 0); }
+                V3 e;
+                if (hitting(s, proj, dt) && nearest(tr, e)) steer(s, proj, at, e, (5 + 6 * easeOut(s.age / .5f)) * gSt.speed, s.age < .22f ? 1.5f : 10, dt); else vel(proj, cosf(s.ang) * 6, sinf(s.ang) * 6);
+                turnTo(proj, s.ang);
+                zoom = gSt.size * (.3f + .7f * pop(s.age / .2f));
+                done = s.age > 2.6f;
+            } else if (s.kind == 3) {              // foice: abre em espiral em volta do heroi
+                float t = s.age / 1.05f, rad = clampf(M(m, "alcance"), 1, 12) * .62f * easeOut(t * 1.4f) + .35f;
+                s.dir.z += dt * (9 - 3 * t);
+                goTo(proj, at, {me.x + cosf(s.dir.z) * rad, me.y + sinf(s.dir.z) * rad, 0}, dt, 60);
+                turnTo(proj, s.ang);
+                face = s.dir.z + 1.2f + s.age * 7; zoom = size * (.4f + .6f * pop(s.age / .2f));
+                done = t >= 1;
+                if ((s.sweep -= dt) <= 0 || done) { s.sweep = .05f; if (int h = hitArea(*p, proj, go, at, .75f * size)) reap(h, at); }
+            } else {                               // esqueleto ou aberracao: levanta, anda ate o inimigo e bate
+                bool huge = M(m, "mutante") > 0;
+                float body = (huge ? 1.f : 1.f) * s.dir.z * gSt.size, life = clampf(M(m, "duracao"), 1, 60), reach = (huge ? 1.55f : .75f) * body;
+                s.clock += dt;
+                V3 e;
+                bool any = nearest(tr, e);
+                float dx = any ? e.x - at.x : me.x - at.x, dy = any ? e.y - at.y : me.y - at.y, l = sqrtf(dx * dx + dy * dy);
+                float vx = 0, vy = 0;
+                if (s.pose == 5) { if (s.clock > .56f) { s.pose = 2; s.clock = 0; } }
+                else if (s.pose == 6) {
+                    if (s.step && s.clock > .18f) {        // o golpe pega no meio da animacao
+                        s.step = 0;
+                        put<int32_t>(proj, fProjectile_piercing, 999);
+                        hitAgain(proj);
+                        hitArea(*p, proj, go, {at.x + (s.flip ? -.4f : .4f) * reach, at.y, 0}, reach);
+                    }
+                    if (s.clock > .4f) { s.pose = 2; s.clock = 0; }
+                } else {
+                    float go = clampf(M(m, "passo"), .5f, 12) * gSt.speed * (huge ? .75f : 1), stop = any ? reach * .75f : 1.3f;
+                    if (l > stop) { vx = dx / l * go; vy = dy / l * go; if (fabsf(dx) > .15f) s.flip = dx < 0; }
+                    for (auto &o : gShots) if (o.proj && o.kind == 2 && o.go != s.go) {      // nao andam empilhados
+                        float ox = s.see.x - o.see.x, oy = s.see.y - o.see.y, d2 = ox * ox + oy * oy;
+                        if (d2 < .5f && d2 > 1e-5f) { float k = 1.4f / sqrtf(d2); vx += ox * k; vy += oy * k; }
+                    }
+                    if ((s.next -= dt) <= 0 && any && l < reach * 1.15f) { s.pose = 6; s.clock = 0; s.step = 1; s.next = clampf(M(m, "cadencia") / gSt.rate, .1f, 10); s.flip = dx < 0; }
+                }
+                vel(proj, vx, vy);
+                look = s.pose; face = 0; zoom = body;
+                done = s.age > life;
+            }
+        } else if (p->type == COMBO) {
             if (s.kind < 2) {                      // corte: varre um arco em volta do heroi
                 bool ring = M(m, "roda") > 0;
                 float life = ring ? .36f : .228f, reach = clampf(M(m, "alcance"), .3f, 8) * size / 1.5f, off = ring ? 0 : reach * .55f;
@@ -1451,7 +1638,7 @@ static void runMec(Obj player, Obj gun, Obj ammo, Obj gunData, bool paused) {
             turnTo(proj, s.ang); zoom = gSt.size * (.4f + .6f * pop(s.age / .1f)) * fmaxf(.15f, fminf(1, (.5f - s.age) / .14f));
             done = s.age > .5f;
         }
-        bool big = p->type == COMBO ? s.kind != 3 : p->type == SEAL ? s.kind != 1 : s.kind == 0;
+        bool big = s.kind == WILD || p->type == SOULS ? false : p->type == COMBO ? s.kind != 3 : p->type == SEAL ? s.kind != 1 : s.kind == 0;
         if (big && (done || (s.sweep -= dt) <= 0)) { s.sweep = .05f; hitArea(*p, proj, go, at, s.reach); }
         if (pinned) s.see = me;
         else {                                     // antecipa o movimento e corrige aos poucos
@@ -1460,10 +1647,12 @@ static void runMec(Obj player, Obj gun, Obj ammo, Obj gunData, bool paused) {
             float dx = at.x - s.see.x, dy = at.y - s.see.y, k = dx * dx + dy * dy > 1 ? 1 : .35f;
             s.see.x += dx * k; s.see.y += dy * k;
         }
-        if (s.kind == 1 || s.kind == 2 || s.kind == 3) if (p->type != COMBO || s.kind != 1) face = look == 3 ? 0 : s.ang;    // ja com a curva deste quadro
-        if (callV<uint8_t>(mGameObject_get_activeSelf0, go, 0)) show(*p, s, look, s.see, face, zoom, dt);
+        if (p->type == SOULS ? s.kind == 1 : s.kind == 1 || s.kind == 2 || s.kind == 3) if (p->type != COMBO || s.kind != 1) face = look == 3 ? 0 : s.ang;    // ja com a curva deste quadro
+        if (s.kind == 2 && s.body > 0) { struct { float x, y; } v = get<decltype(v)>(get<Obj>(proj, fProjectile_move), fMoveComponent2D__vector); showBody(*p, s, s.see, zoom, fabsf(v.x) + fabsf(v.y)); }
+        else if (callV<uint8_t>(mGameObject_get_activeSelf0, go, 0)) show(*p, s, look, s.see, face, zoom, dt, p->type == SOULS && s.kind == 2 ? s.clock : -1);
         if (done) {
             bool boom = p->type != BOOMERANG || s.kind != 0;
+            if (p->type == SOULS && s.kind == 2) look = 2;
             if (boom) if (auto e = p->draw.find(look); e != p->draw.end()) play(*p, e->second.end, s.see, spin(face), e->second.endMs, false, zoom);
             release(s);
         }
@@ -1787,6 +1976,12 @@ static void dressField(Pack &p, Obj owner, Field f, const std::string &name, boo
     if (!c) return;
     callO(mUObject_set_name1, c, il2cpp_string_new(("ModLeve-" + p.id + "-" + name).c_str()));      // o jogo separa os objetos por nome
     dressLook(p, c, h->second, loop);
+    if (auto k = p.hab.find(name + ".golpe"); k != p.hab.end() && !k->second.f.empty()) for (Obj x : parts(c, kSpriteRenderer)) {
+        Obj sp = call(mSpriteRenderer_get_sprite0, x);           // area de ataque: desenho com a ponta esquerda presa
+        if (!sp || asset(sp).find("AttackIndicator") == std::string::npos || !p.sheet[4].tex) continue;
+        auto q = k->second.f[0];
+        if (Obj n = makeSprite(il2cpp_gchandle_get_target(p.sheet[4].tex), q.first * p.fxw, p.sheet[4].h - (q.second + 1) * p.fxh, p.fxw, p.fxh, p.fxPpu, 0)) callO(mSpriteRenderer_set_sprite1, x, n);
+    }
     if (auto k = p.hab.find(name + ".rastro"); k != p.hab.end()) for (Obj t : parts(c, kTrailRenderer)) {
         V4 a = rgba(k->second.from), b = rgba(k->second.to);
         void *x[] = {&a}, *y[] = {&b};
@@ -1805,6 +2000,8 @@ static Obj dressPower(Pack &p, const std::string &power, Obj prefab) {
     if (!c) return prefab;
     for (Obj x : parts(c, kProjectileOnShoot)) dressField(p, x, fProjectileOnShoot_projectilePrefab, power, true);
     for (Obj x : parts(c, kSpawnSummonOnReload)) dressField(p, x, fSpawnSummonOnReload_summonPrefab, power, true);
+    for (Obj x : parts(c, kSummonOnEnemyDeath)) dressField(p, x, fSummonOnEnemyDeath_summonPrefab, power, true);
+    for (Obj x : parts(c, kSpawnSummonPassive)) dressField(p, x, fSpawnSummonPassive_summonPrefab, power, true);
     for (Obj x : parts(c, kShootingSummon)) dressField(p, x, fShootingSummon_projectilePrefab, power + ".golpe", false);
     for (Obj x : parts(c, kShadowClonePassive)) {
         if (auto h = p.hab.find(power + ".clone"); h != p.hab.end() && !h->second.f.empty()) if (Obj g = get<Obj>(x, fShadowClonePassive_shadowClone)) dressLook(p, g, h->second, true);
@@ -2133,6 +2330,7 @@ static void resetCustom() {                        // partida nova: a cena antig
     for (auto &x : gShots) if (x.proj) forget(x);
     gShots.clear();
     gLastAmmo = -1;
+    gCorpses = 0;
     bool had = false;
     for (auto &p : gPacks) for (auto &u : p.ups) had |= u.count, u.count = 0;
     if (had) publishPacks(gPacks);

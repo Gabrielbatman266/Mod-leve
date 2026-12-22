@@ -17,6 +17,7 @@ O nome da pasta aceita letras minúsculas, números e hífen. Cada PNG pode ter 
 - `combo`: cortes em volta do herói e, no último golpe, uma onda. Números: `alcance`, `tamanho`, `golpe3`, `petalas`, `petala_golpe`, `iaido`, `ondas`, `roda`.
 - `selo`: selos que ficam parados e atiram. Números: `selos`, `duracao`, `cadencia`, `orbes`, `explosao`, `orbita`, `meteoro`.
 - `bumerangue`: vai e volta. Números: `alcance`, `estilhacos`, `devolve`, `orbita`, `rastro`, `espelho`.
+- `almas`: levanta os mortos. Números: `corpos` (acertos por morto), `exercito` (mortos ao mesmo tempo), `duracao`, `forca`, `cadencia`, `passo`, `atravessa`, `almas` (chance de soltar alma). Com `monstros=1` o morto usa o desenho do inimigo mais próximo, recolorido na hora; com `monstros=0` usa o desenho do pacote. `mutante=1` junta tudo em um gigante e `foice=1` troca a adaga por uma foice que gira.
 
 Todos aceitam `dano`, `intervalo`, `pente`, `recarga`, `tiros`, `abertura`, `velocidade`, `empurrao`, `perfurar` e `tamanho`.
 
@@ -40,4 +41,6 @@ Referência do jogo: inimigos têm 24 de vida até os 2 min, 30 até os 6, 60 a 
 
 ## Upgrades do jogo
 
-Balas, tamanho, velocidade, cadência, ricochete e perfuração valem para os três tipos: `selo` soma mais selos ativos por bala, `combo` cobre os lados e as costas, `bumerangue` abre em leque. Ricochete e perfuração contam para orbes, pétalas e estilhaços.
+Balas, tamanho, velocidade, cadência, ricochete e perfuração valem para todos os tipos: `selo` soma mais selos ativos por bala, `combo` cobre os lados e as costas, `bumerangue` abre em leque. `almas` levanta mais mortos ao mesmo tempo. Ricochete e perfuração contam para orbes, pétalas e estilhaços.
+
+Balas soltas por melhorias do jogo (por exemplo, as que saem ao recarregar) não viram golpe da arma: voam retas com o desenho pequeno dela.
