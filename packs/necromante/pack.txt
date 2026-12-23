@@ -23,7 +23,7 @@ hab=Lilith;0,6;65
 hab=Hastur;1,8;110
 hab=Hastur.golpe;2,1;100
 arma=Adaga do Coveiro
-arma_texto=Lança adagas espectrais. A cada alguns acertos, um inimigo volta dos mortos para lutar por você.
+arma_texto=Lança adagas espectrais. A cada alguns acertos, um inimigo volta dos mortos para lutar por você. Upgrades de invocação deixam os mortos mais fortes e mais rápidos.
 arma_base=RevolverData
 arma_ppu=40
 # funcionamento proprio (veja packs/README.md)

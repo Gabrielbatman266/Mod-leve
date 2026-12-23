@@ -1553,7 +1553,7 @@ static void runFlora(Pack &p, Obj gun, Mec &m, V3 me, float dt) {
 enum { T_CAPSULE = 0, T_TOWER = 5, T_NEEDLE, T_BOMB, T_BLAST, T_BEAM, T_ARC };     // 1 a 4 = rebites da propria arma
 static int gNextTower = 0;                         // 0 = agulheira, 1 = morteiro, 2 = farol
 static float gArcTick = 0;
-static float gSumDmg = 1, gSumRate = 1;            // upgrades de invocacao do jogo: valem para as torretas
+static float gSumDmg = 1, gSumRate = 1;            // upgrades de invocacao do jogo: valem para as torretas e para os mortos do necromante
 static const float TURBO = 1.6f;                   // quanto a torreta acelera com o aviao
 static V3 towerHead(const Shot &t) { return {t.see.x, t.see.y + (t.step == 2 ? .67f : .18f), 0}; }
 static void setOrder(Shot *s, int order) { if (Obj sr = s && s->sr ? il2cpp_gchandle_get_target(s->sr) : nullptr) callI(mRenderer_set_sortingOrder1, sr, order); }
@@ -1821,7 +1821,7 @@ static void runMec(Obj player, Obj gun, Obj ammo, Obj gunData, bool paused) {
                     int cap = M(m, "mutante") > 0 ? 1 + (gSt.shots - 1) / 2 : std::min(14, (int)M(m, "exercito") + (gSt.shots - 1) * 2), have = 0;
                     Shot *old = nullptr;
                     for (auto &x : gShots) if (x.proj && x.kind == 2) { have++; if (!old || x.age > old->age) old = &x; }
-                    if (have < cap) { if (Shot *x = spawn(*p, gun, 2, {e.x, e.y, 0}, 0, force, 1, .01f)) {
+                    if (have < cap) { if (Shot *x = spawn(*p, gun, 2, {e.x, e.y, 0}, 0, force * gSumDmg, 1, .01f)) {
                         x->pose = 5; x->next = .3f; x->dir.z = 1; x->step = 0;
                         V3 w; Obj who = nullptr, sr = x->sr ? il2cpp_gchandle_get_target(x->sr) : nullptr, art = x->art ? il2cpp_gchandle_get_target(x->art) : nullptr;
                         int look = (int)M(m, "monstros");       // 1 = volta o proprio inimigo; 0 = desenho do pacote
@@ -1886,7 +1886,7 @@ static void runMec(Obj player, Obj gun, Obj ammo, Obj gunData, bool paused) {
                         float ox = s.see.x - o.see.x, oy = s.see.y - o.see.y, d2 = ox * ox + oy * oy;
                         if (d2 < .5f && d2 > 1e-5f) { float k = 1.4f / sqrtf(d2); vx += ox * k; vy += oy * k; }
                     }
-                    if ((s.next -= dt) <= 0 && any && l < reach * 1.15f) { s.pose = 6; s.clock = 0; s.step = 1; s.next = clampf(M(m, "cadencia") / gSt.rate, .1f, 10); s.flip = dx < 0; }
+                    if ((s.next -= dt) <= 0 && any && l < reach * 1.15f) { s.pose = 6; s.clock = 0; s.step = 1; s.next = clampf(M(m, "cadencia") / (gSt.rate * gSumRate), .1f, 10); s.flip = dx < 0; }
                 }
                 vel(proj, vx, vy);
                 look = s.pose; face = 0; zoom = body;
