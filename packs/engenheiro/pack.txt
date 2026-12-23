@@ -26,7 +26,7 @@ poderes=Scarlett
 # habilidades com visual proprio (hab.png): nome;linha,quadros;ms
 hab=Scarlett;0,8;60
 arma=Compasso do Faroleiro
-arma_texto=Atira rebites de luz e, a cada cinco tiros, risca no chão uma torreta que luta sozinha: Agulheira (tiros rápidos), Morteiro (bombas) e Farol (feixe que gira).
+arma_texto=Atira rebites de luz e, a cada cinco tiros, risca no chão uma torreta que luta sozinha: Agulheira (tiros rápidos), Morteiro (bombas) e Farol (feixe que gira). O avião de papel solta bombas, conserta e acelera as torretas por onde passa. Upgrades de invocação também melhoram as torretas.
 arma_base=RevolverData
 arma_ppu=50
 # funcionamento proprio (veja packs/README.md)

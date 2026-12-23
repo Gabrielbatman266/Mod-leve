@@ -394,7 +394,7 @@ enum { STATS = 23, V_XP = 23, V_SPEED = 24, V_COUNT = 25 };       // 0..22 = Sta
 enum { T_GOD, T_AMMO, T_ONEHIT, T_FREEZE, T_COUNT };
 enum { A_HEAL = 1, A_KILL, A_LEVEL, A_FORWARD, A_POWERUP, A_ALL, A_GUN, A_FUSION, A_FUSE, A_PACK };
 enum { CAT_TREE, CAT_HERO, CAT_DEVIL, CAT_OTHER };
-enum { S_FIRE = 0, S_AMMO = 2, S_DAMAGE = 3, S_PROJ = 6, S_BOUNCE = 13, S_PIERCE = 14, S_MAXHP = 15, S_SIZE = 16, S_PICKUP = 17, S_VISION = 18 };
+enum { S_FIRE = 0, S_AMMO = 2, S_DAMAGE = 3, S_SUMDMG = 4, S_SUMRATE = 5, S_PROJ = 6, S_BOUNCE = 13, S_PIERCE = 14, S_MAXHP = 15, S_SIZE = 16, S_PICKUP = 17, S_VISION = 18 };
 
 static std::atomic<float> gVal[V_COUNT];
 static std::atomic<bool> gTog[T_COUNT];
@@ -1155,6 +1155,7 @@ struct Shot {
     int body;                                      // monstro do jogo que voltou a vida: 1 + indice em gRaised; 0 = desenho do pacote
     bool extra;                                    // nao foi um tiro da arma: nao devolve municao
     uintptr_t of;                                  // feixe: a torreta que o segura (o "go" dela)
+    float boost;                                   // torreta: segundos de turbo que o aviao de papel deu
 };
 static std::vector<Shot> gShots;
 static float gAimX = 1, gAimY = 0;
@@ -1538,6 +1539,8 @@ static void runFlora(Pack &p, Obj gun, Mec &m, V3 me, float dt) {
 enum { T_CAPSULE = 0, T_TOWER = 5, T_NEEDLE, T_BOMB, T_BLAST, T_BEAM, T_ARC };     // 1 a 4 = rebites da propria arma
 static int gNextTower = 0;                         // 0 = agulheira, 1 = morteiro, 2 = farol
 static float gArcTick = 0;
+static float gSumDmg = 1, gSumRate = 1;            // upgrades de invocacao do jogo: valem para as torretas
+static const float TURBO = 1.6f;                   // quanto a torreta acelera com o aviao
 static V3 towerHead(const Shot &t) { return {t.see.x, t.see.y + (t.step == 2 ? .67f : .18f), 0}; }
 static void setOrder(Shot *s, int order) { if (Obj sr = s && s->sr ? il2cpp_gchandle_get_target(s->sr) : nullptr) callI(mRenderer_set_sortingOrder1, sr, order); }
 static void buildTower(Pack &p, Obj gun, const Mec &m, V3 me, V3 at) {
@@ -1572,7 +1575,7 @@ static void buildTower(Pack &p, Obj gun, const Mec &m, V3 me, V3 at) {
 }
 static void runArcs(Pack &p, Obj gun, const Mec &m, V3 me, float dt) {     // cerca eletrica: heroi -> torretas -> heroi
     if (M(m, "raios") <= 0 || (gArcTick -= dt) > 0) return;
-    gArcTick = clampf(.55f / gSt.rate, .2f, 2);
+    gArcTick = clampf(.55f / (gSt.rate * gSumRate), .2f, 2);
     std::vector<V3> pts{me};
     for (auto &s : gShots) if (s.proj && s.kind == T_TOWER && s.age > .6f && s.age < 900 && hypotf(s.see.x - me.x, s.see.y - me.y) < 9) pts.push_back(towerHead(s));
     size_t n = pts.size();
@@ -1581,12 +1584,65 @@ static void runArcs(Pack &p, Obj gun, const Mec &m, V3 me, float dt) {     // ce
         V3 a = pts[i], b = pts[(i + 1) % n];
         float l = hypotf(b.x - a.x, b.y - a.y);
         if (l < .4f) continue;
-        Shot *s = spawn(p, gun, T_ARC, {(a.x + b.x) / 2, (a.y + b.y) / 2, 0}, atan2f(b.y - a.y, b.x - a.x), .7f, 1, .01f);
+        Shot *s = spawn(p, gun, T_ARC, {(a.x + b.x) / 2, (a.y + b.y) / 2, 0}, atan2f(b.y - a.y, b.x - a.x), .7f * gSumDmg, 1, .01f);
         if (s) { s->next = l; setOrder(s, 4); }
     }
 }
 
+// O poder emprestado da Scarlett e um aviao de papel que o proprio jogo lanca. Por onde ele passa, as torretas ganham turbo e conserto;
+// no caminho ele solta duas bombas de luz.
+struct Plane { uintptr_t go, tr; bool on; float age; int bombs; V3 last; };
+static std::vector<Plane> gPlanes;                 // o jogo reaproveita os mesmos objetos: cada um so e procurado uma vez
+static void endPlanes() { for (auto &a : gPlanes) { il2cpp_gchandle_free(a.go); il2cpp_gchandle_free(a.tr); } gPlanes.clear(); }
+static void findPlanes(const Pack &p) {
+    std::string name = "ModLeve-" + p.id + "-" + split(p.powers, ',')[0];
+    void *a[] = {typeOf(kSpriteFX)};
+    for (Obj fx : arr(call(mUObject_FindObjectsOfType1, nullptr, a))) {
+        Obj tr = call(mComponent_get_transform0, fx);
+        for (int up = 0; tr && up < 3; up++, tr = call(mTransform_get_parent0, tr)) {       // a animacao pode estar em um filho
+            Obj go = call(mComponent_get_gameObject0, tr);
+            if (!go || asset(go).compare(0, name.size(), name)) continue;
+            bool known = false;
+            for (auto &x : gPlanes) known |= il2cpp_gchandle_get_target(x.go) == go;
+            if (!known && gPlanes.size() < 24) gPlanes.push_back({il2cpp_gchandle_new(go, false), il2cpp_gchandle_new(tr, false), false, 0, 0, {}});
+            break;
+        }
+    }
+}
+static void runPlanes(Pack &p, Obj gun, const Mec &m, float dt) {
+    static float scan = 0;
+    if ((scan -= dt) <= 0) { scan = .25f; findPlanes(p); }
+    for (auto &a : gPlanes) {
+        Obj go = il2cpp_gchandle_get_target(a.go), tr = il2cpp_gchandle_get_target(a.tr);
+        if (!go || !tr || !callV<uint8_t>(mGameObject_get_activeInHierarchy0, go, 0)) { a.on = false; continue; }
+        V3 at = posOf(tr);
+        if (!a.on || hypotf(at.x - a.last.x, at.y - a.last.y) > 3) { a.on = true; a.age = 0; a.bombs = 0; a.last = at; }       // decolou agora
+        a.age += dt;
+        float dx = at.x - a.last.x, dy = at.y - a.last.y, l2 = dx * dx + dy * dy;
+        for (auto &t : gShots) if (t.proj && t.kind == T_TOWER && t.age > .6f && t.age < 900) {
+            float k = l2 > 1e-6f ? clampf(((t.see.x - a.last.x) * dx + (t.see.y - a.last.y) * dy) / l2, 0, 1) : 0;
+            if (hypotf(a.last.x + dx * k - t.see.x, a.last.y + dy * k - t.see.y) > 1.7f) continue;
+            if (t.boost < 3.5f) play(p, p.fx[FX_HIT], towerHead(t), spin(0), 45, false, 1.3f, 4);
+            t.boost = 4;
+            t.age = .61f;                          // conserta: o tempo de vida recomeca
+        }
+        a.last = at;
+        if (a.bombs < 2 && a.age > .22f * (a.bombs + 1)) {
+            a.bombs++;
+            spawn(p, gun, T_BLAST, {at.x, at.y, 0}, 0, .9f * gSumDmg, 1, clampf(M(m, "raio"), .3f, 6) * .8f);
+        }
+    }
+}
+
 static void endShots() { for (auto &s : gShots) if (s.proj) release(s); gShots.clear(); }
+
+static float modify(Obj mod, float base) { void *a[] = {&base}; return callV<float>(mStatMod_Modify1, mod, base, a); }
+static float summonStat(int s) {                   // multiplicador atual de uma estatistica da partida
+    Obj stats = gRun ? il2cpp_gchandle_get_target(gRun) : nullptr;
+    void *a[] = {&s};
+    Obj mod = stats ? call(mStatsHolder_get_Item1, stats, a) : nullptr;
+    return mod ? clampf(modify(mod, 1), .2f, 50) : 1;
+}
 
 static void runMec(Obj player, Obj gun, Obj ammo, Obj gunData, bool paused) {
     static int64_t last = 0;
@@ -1607,6 +1663,7 @@ static void runMec(Obj player, Obj gun, Obj ammo, Obj gunData, bool paused) {
         gSt.bounce = std::max(0, std::min(20, get<int32_t>(rec, fProjectileRecipe_bounce) - b.bounce));
         gSt.rate = clampf(M(m, "intervalo") / fmaxf(.02f, callV<float>(mGun_get_shotCooldown0, gun, M(m, "intervalo"))), .4f, 5);
         gSt.shots = std::max(1, std::min(20, callV<int32_t>(mGun_get_numOfProjectiles0, gun, 1)));
+        gSumDmg = summonStat(S_SUMDMG); gSumRate = summonStat(S_SUMRATE);
     }
     if (auto f = gFused.find(gGunKey); f != gFused.end() && !f->second.bullets.empty())
         gExtra = clampf(M(m, "dano"), .1f, 100000) / fmaxf(.1f, f->second.bullets[gBulletAt % f->second.bullets.size()].dmg);
@@ -1626,6 +1683,7 @@ static void runMec(Obj player, Obj gun, Obj ammo, Obj gunData, bool paused) {
             if (known.count(o)) continue;
             std::string name = asset(o);
             if (name.compare(0, prefix.size(), prefix)) continue;
+            if (p->type == TURRET && !isdigit((unsigned char)name.c_str()[prefix.size()])) continue;       // o aviao nao e tiro da arma
             (gShotNow && !get<uint8_t>(o, fProjectile_isSecondary) ? fresh : loose).push_back({o, atoi(name.c_str() + prefix.size())});
         }
         if ((int)fresh.size() > gSt.shots) {       // no mesmo quadro saiu tiro e bala de upgrade: os da arma sao os mais perto da mira
@@ -1704,7 +1762,7 @@ static void runMec(Obj player, Obj gun, Obj ammo, Obj gunData, bool paused) {
     gLastAmmo = now;
 
     if (p->type == GARDEN) runFlora(*p, gun, m, me, dt);
-    if (p->type == TURRET) runArcs(*p, gun, m, me, dt);
+    if (p->type == TURRET) { runArcs(*p, gun, m, me, dt); runPlanes(*p, gun, m, dt); }
     int towers = 0, slot = 0;
     if (p->type == TURRET) for (auto &s : gShots) towers += s.kind == T_TOWER;
     static float turn = 0;                         // giro comum: os selos ficam espalhados por igual
@@ -1924,7 +1982,11 @@ static void runMec(Obj player, Obj gun, Obj ammo, Obj gunData, bool paused) {
                     goTo(proj, at, {me.x + cosf(s.pos.x) * s.pos.y, me.y + sinf(s.pos.x) * s.pos.y * .85f + .12f * sinf(s.age * 3 + idx), 0}, dt, 26);
                 } else vel(proj, 0, 0);
                 turnTo(proj, 0); face = 0;
-                float life = clampf(M(m, "duracao"), 1, 35), rate = clampf(M(m, "cadencia") / gSt.rate, .08f, 10);
+                float life = clampf(M(m, "duracao"), 1, 35), rate = clampf(M(m, "cadencia") / (gSt.rate * gSumRate * (s.boost > 0 ? TURBO : 1)), .08f, 10);
+                if (s.boost > 0) {                 // turbo: treme e solta faiscas
+                    if ((int)(s.boost / .45f) != (int)((s.boost - dt) / .45f)) play(*p, p->fx[FX_HIT], towerHead(s), spin(s.boost), 40, false, .6f, 4);
+                    s.boost -= dt; zoom = 1.06f + .04f * sinf(s.boost * 25);
+                }
                 s.kick = fmaxf(0, s.kick - dt * (s.step == 1 ? 2.6f : 8));
                 if (s.age < .6f) { look = 10 + s.step; s.clock = s.age; }
                 else {
@@ -1936,7 +1998,7 @@ static void runMec(Obj player, Obj gun, Obj ammo, Obj gunData, bool paused) {
                         if (any) {
                             float a = s.dir.x = atan2f(e.y - h.y, e.x - h.x);
                             s.next = rate; s.kick = 1; s.flip = cosf(a) < 0;
-                            spawn(*p, gun, T_NEEDLE, {h.x + cosf(a) * .6f, h.y + sinf(a) * .6f, 0}, a, .8f, 1, .22f);
+                            spawn(*p, gun, T_NEEDLE, {h.x + cosf(a) * .6f, h.y + sinf(a) * .6f, 0}, a, .8f * gSumDmg, 1, .22f);
                         }
                         int dir = std::max(0, std::min(4, (int)lroundf(((float)M_PI / 2 - atan2f(sinf(s.dir.x), fabsf(cosf(s.dir.x)))) / ((float)M_PI / 4))));
                         s.clock = (dir * 3 + (s.kick > .3f ? 2 : (int)(s.age * 3) % 2) + .5f) * .1f;
@@ -1951,13 +2013,13 @@ static void runMec(Obj player, Obj gun, Obj ammo, Obj gunData, bool paused) {
                         }
                         s.clock = (s.kick > 0 ? 4 + fminf(3, (1 - s.kick) * 4) : (int)(s.age * 6) % 4 + .5f) * .1f;
                     } else {                       // farol: um feixe que varre em volta
-                        if ((s.late -= dt) < 0) if (Shot *b = spawn(*p, gun, T_BEAM, h, s.dir.x, 1.2f, 1, .01f)) { s.late = .3f; b->of = s.go; b->dir.z = s.dir.x; setOrder(b, 4); }
+                        if ((s.late -= dt) < 0) if (Shot *b = spawn(*p, gun, T_BEAM, h, s.dir.x, 1.2f * gSumDmg, 1, .01f)) { s.late = .3f; b->of = s.go; b->dir.z = s.dir.x; setOrder(b, 4); }
                         float a = -s.dir.x / (2 * (float)M_PI);        // s.dir.x: angulo do feixe, escrito por ele
                         s.clock = ((int)((a - floorf(a)) * 8 + .5f) % 8 + .5f) * .1f;
                     }
                 }
                 done = s.age > life || hypotf(at.x - me.x, at.y - me.y) > 13;
-                if (done && M(m, "explode") > 0) spawn(*p, gun, T_BLAST, at, 0, 1.4f, 1, clampf(M(m, "raio"), .3f, 6) * 1.3f);
+                if (done && M(m, "explode") > 0) spawn(*p, gun, T_BLAST, at, 0, 1.4f * gSumDmg, 1, clampf(M(m, "raio"), .3f, 6) * 1.3f);
             } else if (s.kind == T_NEEDLE) {
                 if (!s.step) { s.step = 1; extra(s, proj, 1); }
                 V3 e;
@@ -1970,7 +2032,7 @@ static void runMec(Obj player, Obj gun, Obj ammo, Obj gunData, bool paused) {
                 goTo(proj, posOf(tr), at, dt, 60);
                 turnTo(proj, 0); face = 0; look = 6; zoom = gSt.size * (1 + .35f * sinf(t * (float)M_PI));
                 done = t >= 1;
-                if (done) spawn(*p, gun, T_BLAST, {s.dir.x, s.dir.y, 0}, 0, 1.7f, 1, clampf(M(m, "raio"), .3f, 6));
+                if (done) spawn(*p, gun, T_BLAST, {s.dir.x, s.dir.y, 0}, 0, 1.7f * gSumDmg, 1, clampf(M(m, "raio"), .3f, 6));
             } else if (s.kind == T_BLAST) {
                 vel(proj, 0, 0); turnTo(proj, 0); face = 0; look = 8; zoom = s.reach / 1.4f;
                 if (!s.step && s.age > .04f) { s.step = 1; put<int32_t>(proj, fProjectile_piercing, 999); hitArea(*p, proj, go, at, s.reach); }
@@ -1981,7 +2043,7 @@ static void runMec(Obj player, Obj gun, Obj ammo, Obj gunData, bool paused) {
                 if (!t) done = true;
                 else {
                     float len = clampf(M(m, "alcance"), .5f, 8) * (.6f + .4f * gSt.size), before = s.dir.z;
-                    s.dir.z += clampf(M(m, "giro"), .2f, 12) * sqrtf(gSt.rate) * dt;
+                    s.dir.z += clampf(M(m, "giro"), .2f, 12) * sqrtf(gSt.rate * gSumRate * (t->boost > 0 ? TURBO : 1)) * dt;
                     s.ang = remainderf(s.dir.z, 2 * (float)M_PI); t->dir.x = s.ang; t->late = .3f;
                     V3 h = towerHead(*t), c{h.x + cosf(s.ang) * len / 2, h.y + sinf(s.ang) * len / 2, 0};
                     goTo(proj, at, c, dt, 90);
@@ -2838,6 +2900,7 @@ static void applyHero(Obj player, Obj gen, Obj gun, Obj ammo, Obj current) {
 }
 
 static void resetCustom() {                        // partida nova: a cena antiga ja foi destruida
+    endPlanes();
     for (auto &f : gFused) {
         il2cpp_gchandle_free(f.second.data);
         for (auto &b : f.second.bullets) { il2cpp_gchandle_free(b.go); if (b.sfx) il2cpp_gchandle_free(b.sfx); }
@@ -2887,7 +2950,6 @@ static bool tuneMul(Obj mod, float want, float &ours) {
     ours = d;
     return true;
 }
-static float modify(Obj mod, float base) { void *a[] = {&base}; return callV<float>(mStatMod_Modify1, mod, base, a); }
 
 static void scaleObj(Obj go, float s) {
     if (!go) return;
