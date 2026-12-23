@@ -68,3 +68,9 @@ melhoria=Coração de Nebulosa;A transformação enche 7% mais rápido e dura ma
 evolucao=Três Sóis;Akin vira o Deus do Sol, de armadura pesada. Abre três galáxias enormes que explodem em estrelas;polens+2,raio*1.2,forca*1.3,explosao+5;0:13
 evolucao=Chuva de Cometas;Akin vira o Cavaleiro dos Cometas, de máscara e capacete. Quatro cometas em cruz puxam todos ao seu redor;chicotes+3,alcance*1.15,aperto*1.3;1:13
 evolucao=Nebulosa Eterna;Akin vira o Deus da Nebulosa, sereno, de túnica branca. Transforma muito mais vezes, por mais tempo, com constelações mais fortes;carga*0.6,duracao*1.35,flores+3,redemoinhos+2,constelacao*1.5;2:13
+# cartas proprias do heroi, no lugar das do heroi que emprestou o poder: nome;texto;contas (icones.png, na mesma ordem)
+habilidade=Galáxia Gêmea;Abre +1 galáxia amarela;polens+1
+habilidade=Buraco Negro;Galáxias 20% maiores que atraem 40% mais forte;raio*1.2,forca*1.4
+habilidade=Cometa Irmão;+1 cometa rosa, do outro lado;chicotes+1
+habilidade=Poeira de Estrelas;As rajadas soltam +2 estrelas que perseguem inimigos;petalas+2
+habilidade=Flor Precoce;A transformação enche 25% mais rápido e a constelação bate 30% mais forte;carga*0.75,constelacao*1.3

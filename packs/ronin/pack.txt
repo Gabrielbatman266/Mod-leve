@@ -48,3 +48,9 @@ melhoria=Último Corte;O último golpe do pente lança +1 onda em volta;iaido+1
 evolucao=Tempestade de Pétalas;Todo golpe solta pétalas que caçam inimigos;petala_golpe+3,petalas+1,dano*1.15;0:9
 evolucao=Corte do Vazio;Todos os golpes viram ondas gigantes, um pouco mais lentas;ondas=1,intervalo*1.2,dano*1.15;1:9
 evolucao=Dança das Mil Lâminas;Os cortes giram ao seu redor sem parar;roda=1,alcance*1.15,intervalo*0.85,dano*1.2;2:9
+# cartas proprias do heroi, no lugar das do heroi que emprestou o poder: nome;texto;contas (icones.png, na mesma ordem)
+habilidade=Rastro de Pétalas;Todo golpe solta +1 pétala que caça inimigos;petala_golpe+1
+habilidade=Onda do Dragão;O terceiro golpe bate 50% mais forte;golpe3*1.5
+habilidade=Saque Final;O último golpe do pente lança +6 ondas em volta;iaido+6
+habilidade=Postura do Mestre;Cortes 15% mais longos e 10% maiores;alcance*1.15,tamanho*1.1
+habilidade=Passo do Vento;Anda 12% mais rápido e o combo fica 8% mais rápido;heroi_passo+0.12,intervalo*0.92

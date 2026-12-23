@@ -27,6 +27,8 @@ Aparência: `desenho=tipo;linha,quadros;ms;volta` anima cada golpe, `fantasma` d
 
 `melhoria=Nome;Texto;campo*1.3,campo+1` vai até o nível 5. `evolucao=Nome;Texto;campo=1;coluna:linha` (três por arma) aparece na tela de evolução do jogo com o ícone indicado.
 
+`habilidade=Nome;Texto;contas` (a partir da versão 18) é uma carta própria do herói. As cartas entram no sorteio de habilidades do jogo no lugar das do herói que emprestou o poder. Além dos números da arma, as contas aceitam `heroi_vida+1`, `heroi_passo+0.12` e `heroi_invoc+0.2`. Os ícones ficam em `icones.png` (48x48, na mesma ordem, feito por `tools/gera_icones.py`). `sem_fogo=1` tira o fogo do poder emprestado.
+
 Os heróis são desenhados por `tools/gera_herois.py` (corpo e retrato), as armas e efeitos por `tools/gera_efeitos.py` e as habilidades por `tools/gera_habilidades.py`. Morvan, Akin e Ravi têm um script só deles: `tools/gera_necromante.py`, `tools/gera_guardiao.py` e `tools/gera_engenheiro.py`.
 
 ## Visual das evoluções

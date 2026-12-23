@@ -50,6 +50,8 @@ Cada arma nova tem funcionamento próprio, cinco upgrades e três evoluções (n
 
 - **Ravi, Compasso do Faroleiro** (a partir da versão 17): engenheiro. A cada cinco tiros, uma torreta nasce do chão e luta sozinha: Agulheira, Morteiro ou Farol. O avião de papel dele solta bombas, conserta e acelera as torretas por onde passa, e os upgrades de invocação do jogo (dano e rapidez) valem para elas (versão 18). Evoluído, ele muda de corpo e as torretas mudam junto: pesadas, voadoras ou ligadas por raios.
 
+Desde a versão 18, cada herói novo tem cinco habilidades próprias, com ícone, no sorteio do jogo.
+
 O Akin e o Ravi vão dentro do `libmodleve.so` (veja `build.sh`), então aparecem mesmo sem internet. Quando estiverem na `main`, vale a cópia de lá.
 
 A pasta `packs/` tem personagens com arma, efeitos e upgrades próprios, que o jogo baixa sozinho. Veja `packs/README.md` para criar outros.

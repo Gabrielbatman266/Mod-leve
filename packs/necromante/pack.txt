@@ -53,3 +53,9 @@ melhoria=Almas Penadas;+8% de chance de cada acerto soltar uma alma que persegue
 evolucao=Exército dos Mortos;Levanta esqueletos coroados, muito mais e muito mais rápido;monstros=0,exercito+4,corpos*0.5;0:12
 evolucao=Ceifador de Almas;A adaga vira uma foice que gira em volta de você e arranca almas;foice=1,almas+0.3,intervalo*1.5,pente-2;1:12
 evolucao=Aberração Mutante;Os mortos se fundem em um monstro gigante que cresce a cada vítima;monstros=0,mutante=1,forca*3,corpos*0.8,cadencia*1.3,duracao*1.6;2:12
+# cartas proprias do heroi, no lugar das do heroi que emprestou o poder: nome;texto;contas (icones.png, na mesma ordem)
+habilidade=Procissão Fúnebre;+2 mortos lutando ao mesmo tempo;exercito+2
+habilidade=Fome dos Mortos;Mortos batem 35% mais forte e andam 25% mais rápido;forca*1.35,passo*1.25
+habilidade=Sino do Cemitério;Precisa de 25% menos acertos para levantar um morto;corpos*0.75
+habilidade=Lamento das Almas;+25% de chance de cada acerto soltar uma alma que persegue;almas+0.25
+habilidade=Pacto do Coveiro;+1 de vida máxima e +10% de dano;heroi_vida+1,dano*1.1
