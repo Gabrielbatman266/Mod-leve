@@ -55,3 +55,9 @@ melhoria=Machado Reserva;+1 machado no pente. No nível 3, pega +1 machado de vo
 evolucao=Órbita Glacial;Na volta, o machado gira em torno de você antes de ser pego;orbita=1.3,dano*1.1;0:8
 evolucao=Nevasca Cortante;O machado espalha estilhaços pelo caminho;rastro=0.17,estilhacos+1,dano*1.2;1:8
 evolucao=Gêmeos do Inverno;Cada arremesso lança outro machado para trás;espelho=1,dano*1.1;2:8
+# cartas proprias do heroi, no lugar das do heroi que emprestou o poder: nome;texto;contas (icones.png, na mesma ordem)
+habilidade=Tempestade de Estilhaços;+3 estilhaços quando o machado vira;estilhacos+3
+habilidade=Lâmina da Geleira;Machado 25% maior;tamanho*1.25
+habilidade=Mãos Geladas;+2 machados no pente e recarrega 20% mais rápido;pente+2,recarga*0.8
+habilidade=Vento Cortante;Arremessa 15% mais rápido e bate 10% mais forte;intervalo*0.85,dano*1.1
+habilidade=Passos na Neve;Anda 12% mais rápido e +10% de dano;heroi_passo+0.12,dano*1.1

@@ -48,7 +48,9 @@ Cada arma nova tem funcionamento próprio, cinco upgrades e três evoluções (n
 
 - **Akin, Leque das Galáxias** (a partir da versão 16): rajadas de energia, uma galáxia amarela que atrai os inimigos para um ponto e um cometa rosa que os puxa até ele. Os dois juntos formam uma constelação que floresce no chão. Os acertos acendem uma flor; cheia, ele se transforma e uma nebulosa rosa cobre a tela.
 
-- **Ravi, Compasso do Faroleiro** (a partir da versão 17): engenheiro. A cada cinco tiros, uma torreta nasce do chão e luta sozinha: Agulheira, Morteiro ou Farol. Evoluído, ele muda de corpo e as torretas mudam junto: pesadas, voadoras ou ligadas por raios.
+- **Ravi, Compasso do Faroleiro** (a partir da versão 17): engenheiro. A cada cinco tiros, uma torreta nasce do chão e luta sozinha: Agulheira, Morteiro ou Farol. O avião de papel dele solta bombas, conserta e acelera as torretas por onde passa, e os upgrades de invocação do jogo (dano e rapidez) valem para elas e para os mortos do Morvan (versão 18). Evoluído, ele muda de corpo e as torretas mudam junto: pesadas, voadoras ou ligadas por raios.
+
+Desde a versão 18, cada herói novo tem cinco habilidades próprias, com ícone, no sorteio do jogo.
 
 O Akin e o Ravi vão dentro do `libmodleve.so` (veja `build.sh`), então aparecem mesmo sem internet. Quando estiverem na `main`, vale a cópia de lá.
 
