@@ -396,7 +396,7 @@ static Obj typeOf(Klass k) { return k ? il2cpp_type_get_object(il2cpp_class_get_
 // ---------------------------------------------------------------- estado vindo do menu
 enum { STATS = 23, V_XP = 23, V_SPEED = 24, V_COUNT = 25 };       // 0..22 = StatType do jogo
 enum { T_GOD, T_AMMO, T_ONEHIT, T_FREEZE, T_COUNT };
-enum { A_HEAL = 1, A_KILL, A_LEVEL, A_FORWARD, A_POWERUP, A_ALL, A_GUN, A_FUSION, A_FUSE, A_PACK };
+enum { A_HEAL = 1, A_KILL, A_LEVEL, A_FORWARD, A_POWERUP, A_ALL, A_GUN, A_FUSION, A_FUSE, A_PACK, A_MAP };
 enum { CAT_TREE, CAT_HERO, CAT_DEVIL, CAT_OTHER };
 enum { S_FIRE = 0, S_AMMO = 2, S_DAMAGE = 3, S_SUMDMG = 4, S_SUMRATE = 5, S_PROJ = 6, S_BOUNCE = 13, S_PIERCE = 14, S_MAXHP = 15, S_SIZE = 16, S_PICKUP = 17, S_VISION = 18 };
 
@@ -405,7 +405,7 @@ static std::atomic<bool> gTog[T_COUNT];
 struct Action { int id, arg; };
 static std::mutex gMx;
 static std::vector<Action> gQueue;
-static std::u16string gList[6], gStatus;
+static std::u16string gList[8], gStatus;    // 6 = mapas, 7 = aviso na tela
 static std::string gHeroCfg;               // "aparencia|cor|arma|poder,poder"
 static std::atomic<bool> gHeroDirty{false};
 static std::atomic<int> gVersion{0};
@@ -3053,7 +3053,10 @@ static void applyHero(Obj player, Obj gen, Obj gun, Obj ammo, Obj current) {
     if (f[2] != gHeroGun) { gHeroGun = f[2]; if (f[2] != gGunKey) useKey(player, gun, ammo, f[2]); }
 }
 
+#include "mapas.h"
+
 static void resetCustom() {                        // partida nova: a cena antiga ja foi destruida
+    resetMap();
     endPlanes();
     restoreEvolutions();
     gTaken.clear(); gSkillPack.clear();
@@ -3180,6 +3183,7 @@ static void tick(Obj gc) {
     runMec(player, gun, ammo, gunData, callV<float>(mTime_get_timeScale0, nullptr, 1) == 0);
     animatePack(player, health);
     runFx(player, gun, health, callV<float>(mTime_get_timeScale0, nullptr, 1) == 0);
+    runMap(player, health, gunData, callV<float>(mTime_get_timeScale0, nullptr, 1) == 0);
 
     // estatisticas
     for (int s = 0; s < STATS; s++) {
@@ -3326,9 +3330,12 @@ static void hookUpdate(Obj self, Method *m) {
 static jstring toJ(JNIEnv *e, const std::u16string &s) { return e->NewString((const jchar *)s.data(), (jsize)s.size()); }
 static void nSet(JNIEnv *, jclass, jint id, jfloat v) { if (id >= 0 && id < V_COUNT && std::isfinite(v)) gVal[id] = v; }
 static void nToggle(JNIEnv *, jclass, jint id, jboolean on) { if (id >= 0 && id < T_COUNT) gTog[id] = on; }
-static void nAct(JNIEnv *, jclass, jint id, jint arg) { std::lock_guard<std::mutex> l(gMx); if (gQueue.size() < 200) gQueue.push_back({id, arg}); }
+static void nAct(JNIEnv *, jclass, jint id, jint arg) {
+    if (id == A_MAP) { if (arg >= 0 && arg < MAPS) gMapWant = arg; return; }       // vale tambem fora da partida
+    std::lock_guard<std::mutex> l(gMx); if (gQueue.size() < 200) gQueue.push_back({id, arg});
+}
 static jint nVersion(JNIEnv *, jclass) { return gVersion; }
-static jstring nList(JNIEnv *e, jclass, jint w) { std::lock_guard<std::mutex> l(gMx); return toJ(e, w >= 0 && w < 6 ? gList[w] : u""); }
+static jstring nList(JNIEnv *e, jclass, jint w) { std::lock_guard<std::mutex> l(gMx); return toJ(e, w >= 0 && w < 8 ? gList[w] : w == 8 ? gMapNote : u""); }
 static jstring nStatus(JNIEnv *e, jclass) {   // vazio = fora de partida
     if (nowMs() - gBeat > 1500) return e->NewStringUTF("");
     std::lock_guard<std::mutex> l(gMx);
@@ -3345,6 +3352,7 @@ static void nPacks(JNIEnv *e, jclass, jstring js) {
     std::string dir = c;
     e->ReleaseStringUTFChars(js, c);
     loadPacks(dir);
+    publishMaps(dir);
 }
 static jstring nMissing(JNIEnv *e, jclass) { return e->NewStringUTF(gMissing.c_str()); }
 

@@ -53,7 +53,7 @@ public final class Menu extends FrameLayout {
     static native byte[] bundle();
     static native int build();
 
-    static final int HEAL = 1, KILL = 2, LEVEL = 3, FORWARD = 4, POWERUP = 5, ALL = 6, GUN = 7, FUSION = 8, FUSE = 9, PACK = 10;
+    static final int HEAL = 1, KILL = 2, LEVEL = 3, FORWARD = 4, POWERUP = 5, ALL = 6, GUN = 7, FUSION = 8, FUSE = 9, PACK = 10, MAP = 11;
     static final int FREEZE = 3;                     // controle que nao fica salvo: toda partida comecaria com o relogio parado
     static final int BG = 0xF2131019, RAIL = 0xFF1C1724, LINE = 0xFF3A3146, RED = 0xFFE5304B, CREAM = 0xFFF4E8D3, DIM = 0xFFA79DB3;
 
@@ -74,8 +74,8 @@ public final class Menu extends FrameLayout {
     final LinearLayout panel;
     final TextView bubble, info;
     final FrameLayout page;
-    final View[] pages = new View[6];
-    final TextView[] tabs = new TextView[6];
+    final View[] pages = new View[7];
+    final TextView[] tabs = new TextView[7];
     final List<Slider> sliders = new ArrayList<>();
     final List<Switch> switches = new ArrayList<>();
     final TextView[] chips = new TextView[4];
@@ -90,7 +90,10 @@ public final class Menu extends FrameLayout {
     int active = -1;
     String gunNow = "", gunNowName = "", heroRaw = "";
     SharedPreferences prefs;
-    TextView empty;
+    TextView empty, toast, mapNote;
+    LinearLayout maps;
+    int map;                                         // mapa escolhido; 0 = o do jogo
+    String toastSeen = "";
     int cat = 0, seen = -1;
     boolean inRun, ready;                            // ready: menu montado; so entao mexer nos controles salva
 
@@ -151,7 +154,7 @@ public final class Menu extends FrameLayout {
         LinearLayout rail = new LinearLayout(c);
         rail.setOrientation(LinearLayout.VERTICAL);
         rail.setBackgroundColor(RAIL);
-        String[] names = {"Tiro", "Herói", "Criar herói", "Upgrades", "Armas", "Partida"};
+        String[] names = {"Tiro", "Herói", "Criar herói", "Upgrades", "Armas", "Mapas", "Partida"};
         for (int i = 0; i < names.length; i++) {
             final int n = i;
             TextView t = tabs[i] = text(names[i], 13, DIM, true);
@@ -171,11 +174,38 @@ public final class Menu extends FrameLayout {
         pages[2] = creatorPage();
         pages[3] = upgradePage();
         pages[4] = gunPage();
-        pages[5] = runPage();
+        pages[5] = mapPage();
+        pages[6] = runPage();
         for (View p : pages) page.addView(p, new LayoutParams(-1, -1));
         show(0);
         ready = true;
+
+        toast = text("", 14, CREAM, true);
+        toast.setGravity(Gravity.CENTER);
+        toast.setPadding(px(16), px(7), px(16), px(7));
+        toast.setBackground(box(0xD9131019, LINE, 1));
+        toast.setVisibility(GONE);
+        LayoutParams tp = new LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        tp.topMargin = px(64);                       // abaixo do relogio do jogo
+        addView(toast, tp);
+        act(MAP, map);
+        toastPoll.run();
     }
+
+    final Runnable toastHide = new Runnable() { @Override public void run() { toast.setVisibility(GONE); } };
+    final Runnable toastPoll = new Runnable() {      // avisos do mapa: bau aberto, area nova
+        @Override public void run() {
+            String s = list(7);
+            if (s.length() > 0 && !s.equals(toastSeen)) {
+                toastSeen = s;
+                toast.setText(s.substring(s.indexOf('\t') + 1));
+                toast.setVisibility(VISIBLE);
+                removeCallbacks(toastHide);
+                postDelayed(toastHide, 3000);
+            }
+            postDelayed(this, 350);
+        }
+    };
 
     // ------------------------------------------------------------ paginas
     View shotPage() {
@@ -707,6 +737,47 @@ public final class Menu extends FrameLayout {
         return scroll(l);
     }
 
+    View mapPage() {
+        LinearLayout l = column();
+        TextView t = text("O mapa troca na hora, também no meio da partida. A seta amarela aponta o baú mais perto. Encoste nos baús para abrir, beba nos poços e fique parado nos santuários para ganhar uma bênção.", 12, DIM, false);
+        t.setPadding(0, px(4), 0, px(6));
+        l.addView(t);
+        maps = new LinearLayout(getContext());
+        maps.setOrientation(LinearLayout.VERTICAL);
+        l.addView(maps);
+        mapNote = text("", 10, DIM, false);
+        mapNote.setPadding(0, px(14), 0, 0);
+        l.addView(mapNote);
+        map = prefs.getInt("mapa", 0);
+        return scroll(l);
+    }
+
+    void drawMaps() {
+        String note = list(8);
+        mapNote.setText(note.length() == 0 ? "" : "Se algo no mapa aparecer errado, mande um print desta parte. " + note);
+        maps.removeAllViews();
+        for (final Item i : parse(6)) {
+            LinearLayout r = row(), c = new LinearLayout(getContext());
+            r.setPadding(0, px(8), 0, px(8));
+            c.setOrientation(LinearLayout.VERTICAL);
+            c.addView(text(i.name, 14, CREAM, true));
+            c.addView(text(i.desc, 12, DIM, false));
+            r.addView(c, new LinearLayout.LayoutParams(0, -2, 1));
+            TextView b = button(i.id == map ? "Ativo" : "Usar");
+            if (i.id == map) b.setBackground(box(RED, RED, 1));
+            b.setOnClickListener(new OnClickListener() { @Override public void onClick(View v) {
+                map = i.id;
+                prefs.edit().putInt("mapa", map).apply();
+                act(MAP, map);
+                drawMaps();
+            } });
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(px(84), px(40));
+            p.leftMargin = px(10);
+            r.addView(b, p);
+            maps.addView(r);
+        }
+    }
+
     void chaos() {
         reset();
         pick(0, 4); pick(3, 3); pick(6, 8); pick(14, 5); pick(13, 3); pick(8, 1.5f); pick(17, 5); pick(23, 3);
@@ -801,6 +872,7 @@ public final class Menu extends FrameLayout {
         mixBar.setVisibility(gunCat == 2 ? VISIBLE : GONE);
         gunEmpty.setVisibility(guns.data.isEmpty() ? VISIBLE : GONE);
         drawCreator();
+        drawMaps();
         String miss = missing();
         empty.setText(!inRun ? "Entre numa partida para ver os upgrades." : miss.length() > 0 ? "Versão do jogo diferente da 6.9. Não encontrei: " + miss : "Nada nesta categoria.");
         empty.setVisibility(powerups.data.isEmpty() ? VISIBLE : GONE);
