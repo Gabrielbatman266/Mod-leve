@@ -54,7 +54,7 @@ public final class Menu extends FrameLayout {
     static native int build();
 
     static final int HEAL = 1, KILL = 2, LEVEL = 3, FORWARD = 4, POWERUP = 5, ALL = 6, GUN = 7, FUSION = 8, FUSE = 9, PACK = 10, MAP = 11;
-    static final int FREEZE = 3;                     // controle que nao fica salvo: toda partida comecaria com o relogio parado
+    static final int FREEZE = 3, MARK = 4;           // FREEZE nao fica salvo: toda partida comecaria com o relogio parado. MARK ja vem ligado
     static final int BG = 0xF2131019, RAIL = 0xFF1C1724, LINE = 0xFF3A3146, RED = 0xFFE5304B, CREAM = 0xFFF4E8D3, DIM = 0xFFA79DB3;
 
     static final float[] MUL = {.25f, .5f, .75f, 1, 1.25f, 1.5f, 2, 2.5f, 3, 4, 5, 7, 10, 15, 20};
@@ -72,6 +72,8 @@ public final class Menu extends FrameLayout {
 
     final float dp;
     final LinearLayout panel;
+    static final String MARKS = "Contorno branco e cores nos inimigos";
+    TextView marks;
     final TextView bubble, info;
     final FrameLayout page;
     final View[] pages = new View[7];
@@ -725,6 +727,7 @@ public final class Menu extends FrameLayout {
         buttons(l, "Avançar 1 min", FORWARD, 60, "Avançar 5 min", FORWARD, 300);
         buttons(l, "Matar todos na tela", KILL, 0);
         toggle(l, "Congelar o relógio", 3);
+        marks = toggle(l, MARKS, MARK);
         slider(l, "XP recebido", 23, MUL, 1);
         slider(l, "Velocidade do jogo", 24, GAME, 1);
         LinearLayout r = row();
@@ -786,7 +789,7 @@ public final class Menu extends FrameLayout {
 
     void reset() {
         for (Slider s : sliders) s.bar.setProgress(s.normal);
-        for (Switch s : switches) flip(s, false);
+        for (Switch s : switches) flip(s, s.id == MARK);
     }
 
     void pick(int id, float v) {
@@ -834,7 +837,8 @@ public final class Menu extends FrameLayout {
             gunNowName = f[4];
             if (!gunNow.equals(f[5]) && gunCat == 1) seen = -1;       // trocou de arma: mostra os upgrades dela
             gunNow = f[5];
-        } else info.setText("Entre numa partida para usar");
+            marks.setText(MARKS + "\n" + f[6] + " inimigos e " + f[7] + " tiros marcados agora");
+        } else { info.setText("Entre numa partida para usar"); marks.setText(MARKS); }
         int v = version();
         if (v != seen || was != inRun) { seen = v; refreshLists(); }
     }
@@ -1017,19 +1021,21 @@ public final class Menu extends FrameLayout {
         return (normal == 0 ? "+" : "x") + n;
     }
 
-    void toggle(LinearLayout to, String name, int id) {
+    TextView toggle(LinearLayout to, String name, int id) {
         final Switch s = new Switch();
         s.id = id;
         LinearLayout r = row();
         r.setMinimumHeight(px(44));
-        r.addView(text(name, 13, CREAM, false), new LinearLayout.LayoutParams(0, -2, 1));
+        TextView label = text(name, 13, CREAM, false);
+        r.addView(label, new LinearLayout.LayoutParams(0, -2, 1));
         s.box = text("", 12, CREAM, true);
         s.box.setGravity(Gravity.CENTER);
         r.addView(s.box, new LinearLayout.LayoutParams(px(84), px(32)));
         r.setOnClickListener(new OnClickListener() { @Override public void onClick(View v) { flip(s, !s.on); } });
         switches.add(s);
-        flip(s, id != FREEZE && prefs.getBoolean("t" + id, false));
+        flip(s, id != FREEZE && prefs.getBoolean("t" + id, id == MARK));
         to.addView(r);
+        return label;
     }
 
     void flip(Switch s, boolean on) {
