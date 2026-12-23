@@ -1901,11 +1901,13 @@ static void runMec(Obj player, Obj gun, Obj ammo, Obj gunData, bool paused) {
             }
         } else if (p->type == TURRET) {
             if (s.kind == T_CAPSULE) {             // a planta enrolada faz um arco e cai perto do heroi
-                float t = s.age / .32f;
-                vel(proj, cosf(s.ang) * 1.9f / .32f, sinf(s.ang) * 1.9f / .32f);
+                float t = clampf(s.age / .32f, 0, 1);         // o ponto de queda acompanha o heroi: correndo ou com o jogo lento, cai sempre perto
+                V3 land{me.x + cosf(s.ang) * 1.4f, me.y + sinf(s.ang) * 1.4f, 0};
+                at = {s.pos.x + (land.x - s.pos.x) * t, s.pos.y + (land.y - s.pos.y) * t, 0};
+                goTo(proj, posOf(tr), at, dt, 30);
                 done = t >= 1;
-                if (done) buildTower(*p, gun, m, me, at);
-                at.y += sinf(clampf(t, 0, 1) * (float)M_PI) * .9f; fixed = true;
+                if (done) buildTower(*p, gun, m, me, land);
+                at.y += sinf(t * (float)M_PI) * .9f; fixed = true;
                 turnTo(proj, 0); look = 1; face = 0; zoom = pop(s.age / .1f);
             } else if (s.kind < T_TOWER) {         // rebite de luz
                 hitting(s, proj, dt);
