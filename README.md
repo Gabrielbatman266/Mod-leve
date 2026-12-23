@@ -23,6 +23,10 @@ Depois assine o `jogo-mod.apk` (uber-apk-signer, por exemplo).
 Abra o jogo, espere alguns segundos e toque no botão **MOD** (dá para arrastar). Os controles valem durante a partida.
 Tocar no número de um controle volta ele ao normal. Os ajustes ficam salvos ao fechar o jogo, menos **Congelar o relógio**.
 
+### Contorno e cores nos inimigos
+
+A partir da versão 19, os inimigos têm contorno branco e uma cor por espécie, e os tiros deles ficam vermelhos com contorno branco. Vem ligado; para desligar, use **Partida > Contorno branco e cores nos inimigos**. Embaixo do nome aparece quantos estão marcados na hora.
+
 ### Fusões
 
 Em **Armas > Fundidas** há 12 armas prontas; em **Criar fusão** dá para juntar duas armas quaisquer. Os dois modelos aparecem na mão e o tipo de bala alterna a cada tiro.

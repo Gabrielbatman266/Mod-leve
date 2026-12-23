@@ -2,6 +2,7 @@
 // Nao altera codigo do jogo na memoria: troca o ponteiro de GameController.Update
 // por um nosso (que chama o original) e usa as proprias funcoes do jogo.
 #include <sys/stat.h>
+#include <sys/uio.h>
 #include <jni.h>
 #include <dlfcn.h>
 #include <pthread.h>
@@ -395,7 +396,7 @@ static Obj typeOf(Klass k) { return k ? il2cpp_type_get_object(il2cpp_class_get_
 
 // ---------------------------------------------------------------- estado vindo do menu
 enum { STATS = 23, V_XP = 23, V_SPEED = 24, V_COUNT = 25 };       // 0..22 = StatType do jogo
-enum { T_GOD, T_AMMO, T_ONEHIT, T_FREEZE, T_COUNT };
+enum { T_GOD, T_AMMO, T_ONEHIT, T_FREEZE, T_MARK, T_COUNT };
 enum { A_HEAL = 1, A_KILL, A_LEVEL, A_FORWARD, A_POWERUP, A_ALL, A_GUN, A_FUSION, A_FUSE, A_PACK };
 enum { CAT_TREE, CAT_HERO, CAT_DEVIL, CAT_OTHER };
 enum { S_FIRE = 0, S_AMMO = 2, S_DAMAGE = 3, S_SUMDMG = 4, S_SUMRATE = 5, S_PROJ = 6, S_BOUNCE = 13, S_PIERCE = 14, S_MAXHP = 15, S_SIZE = 16, S_PICKUP = 17, S_VISION = 18 };
@@ -1320,13 +1321,14 @@ static int raiseBody(Obj enemy) {
     gRaised.push_back(b);
     return gRaised.size();
 }
+static Obj glowMold() {
+    if (gGlowMold && il2cpp_gchandle_get_target(gGlowMold)) return il2cpp_gchandle_get_target(gGlowMold);
+    for (Obj c : allOf(kCharacterData)) if (asset(c) == "Hina") for (Obj t : parts(get<Obj>(c, fCharacterData_passivePrefab), kSpriteTrail)) if (Obj o = get<Obj>(t, fSpriteTrail_mTrailObject)) gGlowMold = il2cpp_gchandle_new(o, false);
+    return gGlowMold ? il2cpp_gchandle_get_target(gGlowMold) : nullptr;
+}
 static Obj glowOf(Obj art) {                       // contorno guardado como filho do desenho
     for (Obj x : parts(call(mComponent_get_gameObject0, art), kSpriteRenderer)) { Obj g = call(mComponent_get_gameObject0, x); if (asset(g).find("ModLeveBrilho") != std::string::npos) return x; }
-    if (!gGlowMold || !il2cpp_gchandle_get_target(gGlowMold)) {
-        for (Obj c : allOf(kCharacterData)) if (asset(c) == "Hina") for (Obj t : parts(get<Obj>(c, fCharacterData_passivePrefab), kSpriteTrail)) if (Obj o = get<Obj>(t, fSpriteTrail_mTrailObject)) gGlowMold = il2cpp_gchandle_new(o, false);
-        if (!gGlowMold) return nullptr;
-    }
-    Obj go = cloneUnder(il2cpp_gchandle_get_target(gGlowMold), art);
+    Obj mold = glowMold(), go = mold ? cloneUnder(mold, art) : nullptr;
     if (!go) return nullptr;
     callO(mUObject_set_name1, go, il2cpp_string_new("ModLeveBrilho"));
     callI(mGameObject_set_layer1, go, 9);           // mesma camada das balas: aparece na neblina
@@ -3053,7 +3055,244 @@ static void applyHero(Obj player, Obj gen, Obj gun, Obj ammo, Obj current) {
     if (f[2] != gHeroGun) { gHeroGun = f[2]; if (f[2] != gGunKey) useKey(player, gun, ammo, f[2]); }
 }
 
+// ---------------------------------------------------------------- contorno branco e cores: inimigos e tiros deles
+// Cada inimigo ganha tres filhos de cor chapada com o mesmo desenho: dois brancos atras, deslocados 1 pixel nas diagonais opostas (juntos,
+// fecham o contorno), e um colorido e transparente por cima. O jogo reaproveita os inimigos, entao os filhos sao criados uma vez so.
+// Tudo usa a mesma textura e o mesmo material: o celular desenha a horda em poucos lotes.
+struct Mark { uintptr_t comp, sr, kid[3]; Obj shown; int seen; bool shot, flip, hidden; };     // sr = 0: ja foi olhado e nao interessa
+static std::map<Obj, Mark> gMarks;
+static uintptr_t gFlatBox;                            // molde pronto, dentro do objeto desligado
+static int gFlatTries, gMarkPass[3], gMarkFoes, gMarkShots, gLateAt = -100, gGround = INT32_MIN;
+static bool gMarkOn;
+static struct {                                    // so existe se o jogo tiver; a falta nao aparece como erro no menu
+    Klass ai, touch, area, flash, tiles;
+    Method *layer, *order, *enabled, *flip, *setFlip;
+    Field flashSr, touchTag, shotTag, native;
+} gOpt;
+
+static void resolveMarks() {
+    void *cs = image(CS), *tm = image("UnityEngine.TilemapModule.dll");
+    auto cls = [&](const char *n) { Klass k = nullptr; for (const char *ns : {"flanne", ""}) if (cs && !k) k = il2cpp_class_from_name(cs, ns, n); return k; };
+    auto text = [](Klass k) -> Field {             // so vale se for mesmo um texto
+        Field f = k ? il2cpp_class_get_field_from_name(k, "hitTag") : nullptr;
+        return f && il2cpp_field_get_type && !strcmp(il2cpp_class_get_name(il2cpp_class_from_type(il2cpp_field_get_type(f))), "String") ? f : nullptr;
+    };
+    gOpt.ai = cls("AIComponent"); gOpt.touch = cls("HarmfulOnContact"); gOpt.area = cls("EnemyAreaProjectile"); gOpt.flash = cls("FlashSprite");
+    gOpt.tiles = tm ? il2cpp_class_from_name(tm, "UnityEngine.Tilemaps", "TilemapRenderer") : nullptr;
+    if (kGameObject) gOpt.layer = findMethod(kGameObject, "get_layer", 0, "");
+    if (kRenderer) { gOpt.order = findMethod(kRenderer, "get_sortingOrder", 0, ""); gOpt.enabled = findMethod(kRenderer, "get_enabled", 0, ""); }
+    if (kSpriteRenderer) { gOpt.flip = findMethod(kSpriteRenderer, "get_flipX", 0, ""); gOpt.setFlip = findMethod(kSpriteRenderer, "set_flipX", 1, "Boolean"); }
+    if (gOpt.flash) gOpt.flashSr = il2cpp_class_get_field_from_name(gOpt.flash, "Flashsprite");
+    if (kUObject) gOpt.native = il2cpp_class_get_field_from_name(kUObject, "m_CachedPtr");
+    gOpt.touchTag = text(gOpt.touch); gOpt.shotTag = text(kProjectile);
+    LOG("contorno: ai=%d toque=%d/%d area=%d camada=%d ordem=%d virar=%d/%d", !!gOpt.ai, !!gOpt.touch, !!gOpt.touchTag, !!gOpt.area, !!gOpt.layer, !!gOpt.order, !!gOpt.flip, !!gOpt.setFlip);
+}
+// leitura direta, sem criar objeto na memoria do jogo: roda para cada inimigo em todo quadro
+static bool flag(Method *m, Obj o, bool def) {
+    if (!m) return def;
+    return m->methodPointer ? ((bool (*)(Obj, Method *))m->methodPointer)(o, m) : callV<uint8_t>(m, o, def) != 0;
+}
+static void setFlip(Obj sr, bool on) { uint8_t v = on; void *a[] = {&v}; call(gOpt.setFlip, sr, a); }
+
+// Se o jogo foi montado sem get_flipX: vira um desenho nosso de um lado para o outro e ve qual byte dele acompanha
+static int gFlipAt = -1;
+static bool peek(Obj sr, int at, uint8_t *to, size_t n) {
+    char *p = get<char *>(sr, gOpt.native);
+    if (!p) return false;
+    iovec a{to, n}, b{p + at, n};
+    return process_vm_readv(getpid(), &a, 1, &b, 1, 0) == (ssize_t)n;
+}
+static void learnFlip(Obj sr) {
+    const int N = 0x280;
+    uint8_t was[N], now[N];
+    std::vector<bool> ok(N, true);
+    for (int i = 0; i < 6; i++) {
+        setFlip(sr, i & 1);
+        if (!peek(sr, 0, now, N)) return;
+        for (int k = 0; k < N; k++) if (now[k] != (i & 1) || (i && was[k] == now[k])) ok[k] = false;
+        memcpy(was, now, N);
+    }
+    setFlip(sr, false);
+    if (std::count(ok.begin(), ok.end(), true) == 1) gFlipAt = std::find(ok.begin(), ok.end(), true) - ok.begin();
+    LOG("contorno: lado do desenho no byte %d", gFlipAt);
+}
+static bool flipped(Obj sr) {
+    if (gOpt.flip) return flag(gOpt.flip, sr, false);
+    uint8_t v = 0;
+    return gFlipAt >= 0 && peek(sr, gFlipAt, &v, 1) && v == 1;
+}
+
+static Obj flatMold() {
+    if (Obj m = gFlatBox ? il2cpp_gchandle_get_target(gFlatBox) : nullptr) return m;
+    if (gFlatTries >= 5) return nullptr;
+    gFlatTries++;
+    Obj src = glowMold(), h = holder(), c = src && h ? cloneUnder(src, call(mGameObject_get_transform0, h)) : nullptr;
+    if (!c) return nullptr;
+    for (Obj x : parts(c, kSpriteTrailObject)) enable(x, false);
+    callO(mUObject_set_name1, c, il2cpp_string_new("ModLeveContorno"));
+    auto r = parts(c, kSpriteRenderer);
+    if (r.empty()) return nullptr;
+    if (!gOpt.flip && gOpt.setFlip && gOpt.native && gFlipAt < 0) learnFlip(r[0]);
+    gFlatBox = il2cpp_gchandle_new(c, false);
+    return c;
+}
+static int orderOf(Obj r) { return callV<int32_t>(gOpt.order, r, 0); }
+static bool groundName(const std::string &n) { for (const char *w : {"Tile", "Ground", "Floor", "Background"}) if (n.find(w) != std::string::npos) return true; return false; }
+static int groundTop() {                           // ordem de desenho mais alta do chao: o contorno nao pode ir para baixo dele
+    int top = -30000;
+    if (gOpt.tiles) { void *a[] = {typeOf(gOpt.tiles)}; for (Obj r : arr(call(mUObject_FindObjectsOfType1, nullptr, a))) top = std::max(top, orderOf(r)); }
+    void *b[] = {typeOf(kSpriteRenderer)};
+    for (Obj r : arr(call(mUObject_FindObjectsOfType1, nullptr, b))) if (Obj q = call(mSpriteRenderer_get_sprite0, r)) if (groundName(asset(q))) top = std::max(top, orderOf(r));
+    return top;
+}
+static V4 foeColor(const std::string &n) {         // por especie; claras, porque os desenhos do jogo sao escuros. Vermelho fica so para os tiros
+    static const V4 c[6] = {{1, .82f, .25f, .42f}, {1, .55f, .2f, .42f}, {.72f, .45f, 1, .42f}, {.3f, .85f, 1, .42f}, {1, .5f, .8f, .42f}, {.62f, 1, .35f, .42f}};
+    static const struct { const char *w; int c; } kinds[] = {{"EyeBat", 4}, {"Eye", 0}, {"Brain", 4}, {"Lamprey", 2}, {"Squid", 3}, {"Ghost", 3}, {"Pumpkin", 1}, {"Spawner", 5}, {"Tentacle", 2}, {"Tree", 5}, {"Rhogog", 1}};
+    for (auto &k : kinds) if (n.find(k.w) != std::string::npos) return c[k.c];
+    unsigned h = 0;
+    for (char x : n) { if (x == '_' && h) break; h = h * 31 + (unsigned char)x; }
+    return c[h % 6];
+}
+// o desenho principal: nem os circulos que abrem a neblina, nem o brilho dos olhos, nem o clarao de quando apanha
+static Obj mainSprite(Obj go, std::string &name) {
+    std::vector<Obj> skip;
+    if (gOpt.flash && gOpt.flashSr) for (Obj f : parts(go, gOpt.flash)) skip.push_back(get<Obj>(f, gOpt.flashSr));
+    Obj circle = nullptr;
+    for (Obj r : parts(go, kSpriteRenderer)) {
+        Obj q = has(skip, r) ? nullptr : call(mSpriteRenderer_get_sprite0, r);
+        if (!q) continue;
+        name = asset(q);
+        std::string end = name.size() > 2 ? name.substr(name.size() - 2) : "";
+        if (end == "Em" || end == "EM" || asset(call(mComponent_get_gameObject0, r)).find("ModLeve") != std::string::npos) continue;
+        if (name != "T_Circle") return r;
+        if (!circle && gOpt.layer && callV<int32_t>(gOpt.layer, call(mComponent_get_gameObject0, r), 8) != 8) circle = r;
+    }
+    name = "T_Circle";
+    return circle;
+}
+static void paintMark(Mark &m, Obj sr) {           // repete nos filhos o quadro e o lado do desenho
+    Obj s = call(mSpriteRenderer_get_sprite0, sr);
+    bool hide = !s || !flag(gOpt.enabled, sr, true), flip = s && flipped(sr);
+    if (hide == m.hidden && (hide || (s == m.shown && flip == m.flip))) return;
+    for (uintptr_t h : m.kid) {
+        Obj k = il2cpp_gchandle_get_target(h);
+        if (!k) continue;
+        if (hide != m.hidden) { uint8_t v = !hide; void *a[] = {&v}; call(mRenderer_set_enabled1, k, a); }
+        if (hide) continue;
+        if (s != m.shown) callO(mSpriteRenderer_set_sprite1, k, s);
+        if (flip != m.flip) setFlip(k, flip);
+    }
+    m.hidden = hide;
+    if (!hide) { m.shown = s; m.flip = flip; }
+}
+static bool dressMark(Mark &m, Obj sr, const std::string &name) {
+    if (gGround == INT32_MIN) { gGround = groundTop(); LOG("contorno: chao na ordem %d", gGround); }
+    Obj mold = flatMold(), body = call(mComponent_get_transform0, sr);
+    if (!mold || !body) return false;
+    Obj go = call(mComponent_get_gameObject0, sr);
+    int base = orderOf(sr), layer = callV<int32_t>(gOpt.layer, go, m.shot ? 9 : 0), under = gGround < base - 1 ? base - 1 : base;
+    V4 white{1, 1, 1, .9f}, over = m.shot ? V4{1, .13f, .22f, .85f} : foeColor(name);
+    float unit = 0;
+    for (int i = 0; i < 3; i++) {
+        Obj c = cloneUnder(mold, body), tr = c ? call(mGameObject_get_transform0, c) : nullptr;
+        auto r = c ? parts(c, kSpriteRenderer) : std::vector<Obj>{};
+        if (r.empty()) return false;
+        m.kid[i] = il2cpp_gchandle_new(r[0], false);
+        V3 at{1, 0, 0};
+        void *a[] = {&at};
+        if (!i) {                                  // quanto vale 1 unidade do desenho na tela (as balas do jogo sao encolhidas 10 vezes)
+            call(mTransform_set_localPosition1, tr, a);
+            V3 p = posOf(tr), q = posOf(body);
+            unit = clampf(hypotf(p.x - q.x, p.y - q.y), .05f, 20);
+        }
+        float px = (m.shot ? 1.4f : 1) / 32 / unit;
+        at = i == 2 ? V3{0, 0, -.01f} : V3{i ? px : -px, i ? -px : px, .01f};
+        call(mTransform_set_localPosition1, tr, a);
+        scaleTo(tr, 1);
+        void *col[] = {i == 2 ? &over : &white};
+        call(mSpriteRenderer_set_color1, r[0], col);
+        callI(mRenderer_set_sortingOrder1, r[0], i < 2 ? under : m.shot ? base + 1 : base);
+        callI(mGameObject_set_layer1, c, layer);
+        setActive(c, true);
+    }
+    return true;
+}
+static bool foeWord(const std::string &n) { for (const char *w : {"Monster", "Rhogog", "Enemy", "Boss", "Lamprey"}) if (n.find(w) != std::string::npos) return true; return false; }
+static void freeMark(Mark &m) { for (uintptr_t h : {m.comp, m.sr, m.kid[0], m.kid[1], m.kid[2]}) if (h) il2cpp_gchandle_free(h); }
+static void endMarks() {                           // a cena acabou: os desenhos vao junto com ela
+    for (auto &m : gMarks) freeMark(m.second);
+    gMarks.clear();
+    if (gFlatBox) il2cpp_gchandle_free(gFlatBox);
+    gFlatBox = 0; gFlatTries = 0; gMarkFoes = gMarkShots = 0; gLateAt = -100; gGround = INT32_MIN;
+    memset(gMarkPass, 0, sizeof gMarkPass);
+}
+static bool findMarks(int kind) {                  // verdadeiro se sobrou gente para o proximo quadro; 0 = inimigos, 1 = o que machuca ao encostar, 2 = tiros
+    Klass k = kind == 0 ? (gOpt.ai ? gOpt.ai : kHealth) : kind == 1 ? gOpt.touch : kProjectile;
+    std::vector<Obj> all;
+    for (Klass q : {k, kind == 1 ? gOpt.area : nullptr}) if (q) { void *a[] = {typeOf(q)}; for (Obj c : arr(call(mUObject_FindObjectsOfType1, nullptr, a))) all.push_back(c); }
+    int pass = ++gMarkPass[kind], fresh = 0;
+    bool more = false;
+    for (Obj c : all) {
+        auto it = gMarks.find(c);
+        if (it != gMarks.end() && il2cpp_gchandle_get_target(it->second.comp) != c) { freeMark(it->second); gMarks.erase(it); it = gMarks.end(); }   // endereco reaproveitado
+        if (it != gMarks.end()) { it->second.seen = pass * 3 + kind; continue; }
+        if (fresh >= 4) { more = true; continue; } // poucos por quadro, para nao engasgar quando nasce uma horda
+        Obj go = call(mComponent_get_gameObject0, c);
+        if (!go) continue;
+        std::string name;
+        bool foe = kind == 0;
+        Mark m{};
+        m.comp = il2cpp_gchandle_new_weakref(c, false);
+        m.shot = !foe; m.seen = pass * 3 + kind;
+        if (foe && !gOpt.ai && callV<uint8_t>(mHealth_get_IsPlayer0, c, 1)) { gMarks[c] = m; continue; }
+        std::vector<Obj> ours;                     // ja marcado por outro componente, ou copia que o jogo fez de um inimigo marcado
+        for (Obj x : parts(go, kSpriteRenderer)) if (Obj g = call(mComponent_get_gameObject0, x)) if (asset(g).find("ModLeveContorno") != std::string::npos) ours.push_back(g);
+        if (foe) for (Obj g : ours) setActive(g, false);
+        Obj sr = nullptr;
+        if (foe) sr = mainSprite(go, name);
+        else if (!ours.empty()) ;
+        else if (parts(go, kHealth).empty()) {     // o corpo do inimigo tambem machuca, mas ja entrou como inimigo
+            bool area = gOpt.area && il2cpp_object_get_class(c) == gOpt.area;
+            Field f = kind == 2 ? gOpt.shotTag : area ? nullptr : gOpt.touchTag;
+            std::u16string tag = f ? str(get<Obj>(c, f)) : u"";
+            if (area || tag.empty() || tag.find(u"Player") != std::u16string::npos) sr = mainSprite(go, name);
+            if (sr && !area && tag.empty() && !foeWord(name)) sr = nullptr;
+        }
+        if (foe && !sr) { il2cpp_gchandle_free(m.comp); continue; }        // ainda surgindo, sem desenho: tenta de novo
+        if (sr) {
+            fresh++;
+            if (!dressMark(m, sr, name)) { freeMark(m); if (!gFlatBox) return false; continue; }
+            m.sr = il2cpp_gchandle_new(sr, false);
+            paintMark(m, sr);
+        }
+        gMarks[c] = m;
+    }
+    return more;
+}
+static void hideMarks(bool hide) {
+    for (auto &q : gMarks) for (uintptr_t h : q.second.kid) if (Obj k = h ? il2cpp_gchandle_get_target(h) : nullptr) setActive(call(mComponent_get_gameObject0, k), !hide);
+}
+static void runMarks() {
+    bool on = gTog[T_MARK] && (gOpt.flip || !gOpt.setFlip || gFlipAt >= 0 || !gFlatBox);      // sem saber o lado do desenho, o contorno sairia torto
+    if (on != gMarkOn) { gMarkOn = on; hideMarks(!on); }
+    if (!on || gFrame < 40) return;
+    static int left = -1;
+    if (left >= 0 || gFrame % 4 == 0) { int k = left >= 0 ? left : gFrame / 4 % 3; left = findMarks(k) ? k : -1; }
+    int foes = 0, shots = 0;
+    for (auto &q : gMarks) {
+        Mark &m = q.second;
+        if (!m.sr || m.seen / 3 != gMarkPass[m.seen % 3]) continue;        // guardado pelo jogo
+        Obj sr = il2cpp_gchandle_get_target(m.sr);
+        if (!sr) continue;
+        (m.shot ? shots : foes)++;
+        paintMark(m, sr);
+        if (m.hidden) m.seen %= 3;                 // sumiu ou foi destruido: so olha de novo na proxima busca
+    }
+    gMarkFoes = foes; gMarkShots = shots;
+}
+
 static void resetCustom() {                        // partida nova: a cena antiga ja foi destruida
+    endMarks();
     endPlanes();
     restoreEvolutions();
     gTaken.clear(); gSkillPack.clear();
@@ -3180,6 +3419,7 @@ static void tick(Obj gc) {
     runMec(player, gun, ammo, gunData, callV<float>(mTime_get_timeScale0, nullptr, 1) == 0);
     animatePack(player, health);
     runFx(player, gun, health, callV<float>(mTime_get_timeScale0, nullptr, 1) == 0);
+    if (gFrame - gLateAt > 2) runMarks();                                // o normal e rodar no LateUpdate, depois da animacao do jogo
 
     // estatisticas
     for (int s = 0; s < STATS; s++) {
@@ -3274,7 +3514,7 @@ static void tick(Obj gc) {
 
     if (gFrame % 15 == 0) {
         std::u16string s = num(callV<int32_t>(mPlayerXP_get_level0, xp, 0)) + u"\t" + num(callV<int32_t>(mHealth_get_HP0, health, 0)) + u"\t" +
-            num(callV<int32_t>(mHealth_get_maxHP0, health, 0)) + u"\t" + num((long)now) + u"\t" + gunName(gunData) + u"\t" + wide(gunKey(gunData));
+            num(callV<int32_t>(mHealth_get_maxHP0, health, 0)) + u"\t" + num((long)now) + u"\t" + gunName(gunData) + u"\t" + wide(gunKey(gunData)) + u"\t" + num(gMarkFoes) + u"\t" + num(gMarkShots);
         std::lock_guard<std::mutex> l(gMx);
         gStatus = s;
     }
@@ -3311,6 +3551,7 @@ typedef void (*UpdateFn)(Obj, Method *);
 static UpdateFn gOrigLate;
 static void hookLate(Obj self, Method *m) {
     gOrigLate(self, m);
+    if (il2cpp_object_get_class(self) == kGameController && gRun && gFrame != gLateAt) { gLateAt = gFrame; runMarks(); return; }
     if (il2cpp_object_get_class(self) != kTitleScreenController) return;
     static int wait = 0;                           // espera o jogo ler o progresso salvo
     if (wait < 90 && ++wait == 90) unlockAll();
@@ -3437,6 +3678,7 @@ static void *worker(void *) {
 
     void *t = il2cpp_thread_attach(il2cpp_domain_get());
     resolveAll();
+    resolveMarks();
     publishFusions();
     JavaVM *vm = (JavaVM *)callV<void *>(mAndroidJNI_GetJavaVM0, nullptr, nullptr);
     if (mGameController_Update0) {
