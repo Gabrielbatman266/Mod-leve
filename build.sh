@@ -13,7 +13,7 @@ with zipfile.ZipFile('build/packs.zip', 'w', zipfile.ZIP_DEFLATED) as z:
         for f in sorted(pathlib.Path('packs', h).iterdir()):
             if f.suffix in ('.txt', '.png'): z.writestr(zipfile.ZipInfo(f'{h}/{f.name}'), f.read_bytes(), zipfile.ZIP_DEFLATED)
     for m in ('cerejeiras', 'oasis'):
-        for f in ('mapa.txt', 'chao.png', 'coisas.png'): z.writestr(zipfile.ZipInfo(f'mapa-{m}/{f}'), pathlib.Path('mapas', m, f).read_bytes(), zipfile.ZIP_DEFLATED)
+        for f in ('mapa.txt', 'chao.png', 'coisas.png', 'capa.png'): z.writestr(zipfile.ZipInfo(f'mapa-{m}/{f}'), pathlib.Path('mapas', m, f).read_bytes(), zipfile.ZIP_DEFLATED)
 FIM
 CXX="$ANDROID_NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android23-clang++"
 "$CXX" -std=c++17 -O2 -DMOD_VERSION="$(cat VERSION)" -Wall -Wextra -Wno-unused-parameter -fPIC -fvisibility=hidden -shared -static-libstdc++ \

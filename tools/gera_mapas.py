@@ -154,8 +154,14 @@ def coisas_comuns(m):
         '!luz_quente': [halo(96, 'FFC36B', 120)], '!luz_area': [halo(96, m['luz_area'], 130)], '!nevoa': [m['nevoa']()],
         '!p0': [desenha(q, m['part_luz']) for q in m['part_forma']], '!p1': [desenha(q, m['part_esc']) for q in m['part_forma2']],
         '!faisca': [desenha(q, {'w': 'FFFFFF', 'y': 'FFE27A'}) for q in (["..y..", "..w..", "ywwwy", "..w..", "..y.."], [".....", "..y..", ".ywy.", "..y..", "....."], ["y...y", ".....", "..w..", ".....", "y...y"])],
-        '!escuro': [np.full((8, 8, 4), 255, np.uint8)],
+        '!escuro': [np.full((8, 8, 4), 255, np.uint8)], '!cantos': [cantos(64, 32)],
     }
+
+
+def cantos(w, h):
+    """branco que so aparece perto das bordas; o mod pinta e estica ate o tamanho da tela"""
+    y, x = np.mgrid[0:h, 0:w]; d = np.hypot((x + .5) / w * 2 - 1, (y + .5) / h * 2 - 1)
+    a = np.full((h, w, 4), 255, np.uint8); a[..., 3] = 255 * np.clip((d - .6) / .8, 0, 1) ** 1.5; return a
 
 
 def nevoa(cor):

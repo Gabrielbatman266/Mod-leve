@@ -60,12 +60,12 @@ O Akin e o Ravi vão dentro do `libmodleve.so` (veja `build.sh`), então aparece
 
 ### Mapas
 
-A partir da versão 20, em **MOD > Mapas** dá para trocar a fase por um de dois mapas novos, na hora e também no meio da partida:
+A partir da versão 20, no botão no alto da tela inicial (versão 21) ou em **MOD > Mapas** dá para trocar a fase por um de dois mapas novos, na hora e também no meio da partida:
 
 - **Vale das Cerejeiras**: campo florido com vilas, lagos e santuários. No meio dele fica o Bosque Sombrio.
 - **Oásis de Cristal**: deserto com cidades de cúpulas, feiras e oásis. No meio dele fica o Vale dos Cristais.
 
-O mundo é sorteado a cada partida. Baú comum dá vida ou um bônus de 15 segundos, o dourado dá 1 nível e o sombrio dá um upgrade sorteado. Poço cura, santuário dá uma bênção e fogueira aumenta a visão. Uma seta amarela aponta o baú mais perto. Árvores, casas e água barram o herói, mas não os inimigos.
+O mundo é sorteado a cada partida. Baú comum dá vida ou um bônus de 15 segundos, o dourado dá 1 nível e o sombrio dá um upgrade sorteado. Poço cura, santuário dá uma bênção e fogueira deixa o herói mais rápido por 40 segundos. Uma seta amarela aponta o baú mais perto. Nada barra o herói: ele passa por tudo, e o que cobre ele fica transparente. Nesses mapas, a borda escura da visão fica fora da tela.
 
 Os desenhos são do Ninja Adventure Asset Pack, de Pixel-Boy e AAA (CC0). Veja `mapas/README.md`.
 

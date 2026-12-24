@@ -15,7 +15,7 @@ struct Def {
     std::string name;
     std::vector<Cut> cut;                          // um recorte por quadro
     std::vector<uintptr_t> spr;
-    float w = 1, h = 1, rx = 0, ry = 0;            // tamanho e base solida, em unidades do jogo
+    float w = 1, h = 1, rx = 0, ry = 0;            // tamanho e base (sombra e alcance), em unidades do jogo
     int glow = 0;                                  // 1 = luz quente, 2 = luz da area sombria
     bool shadow = true;
     int use = 0;
@@ -198,11 +198,12 @@ static struct World {
     std::map<std::pair<int, int>, Chunk> plans;
     std::set<std::pair<int, int>> used;            // (quadrado, coisa): baus abertos, santuarios usados
     std::vector<uintptr_t> hidden;                 // cenario do jogo, escondido enquanto o mapa esta ligado
+    std::vector<uintptr_t> walls;                  // paredes do cenario escondido, desligadas para ninguem bater no que nao ve
     std::vector<Mote> motes;
     std::vector<Spark> sparks;
     std::vector<int> mist;
-    int veil = -1, arrow = -1;
-    float dark = 0, vision = 1, visionSet = 1, fireUp = 0, stand = 0;
+    int veil = -1, edge = -1, arrow = -1;
+    float dark = 0, fireUp = 0, stand = 0;
     float goalX = 0, goalY = 0; bool goal = false;
     int zone = -1;
     int64_t last = 0, look = 0;
@@ -370,6 +371,46 @@ static void findScenery() {
     for (auto &s : all) if ((s.rank == rk && s.order == od && (bounds ? big(s) : ground(asset(s.go)))) || (scenery && call(mTransform_get_root0, call(mGameObject_get_transform0, s.go)) == root)) off(s.r);
 }
 
+// As paredes da fase original continuam no lugar mesmo sem desenho. So sai o que e cenario puro: parado, solido, sem vida e sem script.
+static void openWalls() {
+    static Klass kCol = nullptr, kBody = nullptr, kScript = nullptr;
+    static Method *trigger = nullptr, *body = nullptr, *type = nullptr, *enabled = nullptr, *comps = nullptr;
+    static bool looked = false;
+    if (!looked) {
+        looked = true;
+        if (void *i = image("UnityEngine.Physics2DModule.dll")) { kCol = il2cpp_class_from_name(i, "UnityEngine", "Collider2D"); kBody = il2cpp_class_from_name(i, "UnityEngine", "Rigidbody2D"); }
+        if (void *i = image(UC)) { kScript = il2cpp_class_from_name(i, "UnityEngine", "MonoBehaviour"); if (Klass b = il2cpp_class_from_name(i, "UnityEngine", "Behaviour")) enabled = findMethod(b, "get_enabled", 0, ""); }
+        if (kCol) { trigger = findMethod(kCol, "get_isTrigger", 0, ""); body = findMethod(kCol, "get_attachedRigidbody", 0, ""); }
+        if (kBody) type = findMethod(kBody, "get_bodyType", 0, "");
+        comps = findMethod(kGameObject, "GetComponents", 1, "Type");
+    }
+    if (!kCol || !kScript || !trigger || !body || !enabled || !comps) return;
+    auto scripted = [&](Obj go) { void *a[] = {typeOf(kScript)}; return !arr(call(comps, go, a)).empty(); };
+    std::set<std::string> names;
+    void *a[] = {typeOf(kCol)};
+    for (Obj c : arr(call(mUObject_FindObjectsOfType1, nullptr, a))) {
+        if (callV<uint8_t>(trigger, c, 1) || !callV<uint8_t>(enabled, c, 0)) continue;
+        Obj b = call(body, c);
+        if (b && (!type || callV<int32_t>(type, b, 0) != 2)) continue;    // 2 = corpo parado
+        Obj go = call(mComponent_get_gameObject0, c), tr = go ? call(mGameObject_get_transform0, go) : nullptr;
+        if (!tr || scripted(go) || !parts(go, kHealth).empty()) continue;
+        Obj up = call(mTransform_get_parent0, tr), root = call(mTransform_get_root0, tr);
+        if (up && up != root && scripted(call(mComponent_get_gameObject0, up))) continue;
+        Obj top = root ? call(mComponent_get_gameObject0, root) : nullptr;
+        if (top && (!parts(top, kPlayerController).empty() || (root == up && !parts(top, kHealth).empty()))) continue;
+        enable(c, false);
+        gW.walls.push_back(il2cpp_gchandle_new_weakref(c, false));
+        names.insert(asset(go));
+    }
+    if (names.empty()) return;
+    std::lock_guard<std::mutex> l(gMx);
+    if (gMapNote.size() > 1200) return;
+    gMapNote += u" Paredes abertas: " + num(gW.walls.size());
+    int n = 0;
+    for (auto &q : names) if (n++ < 8) gMapNote += u" " + wide(q);
+    gVersion++;
+}
+
 // ---------------- camera
 static void cameraBox(Obj player, float &x, float &y, float &hx, float &hy) {
     static Klass k = nullptr;
@@ -393,33 +434,42 @@ static void endBuffs() {
     for (auto &b : gW.buffs) { void *a[] = {&b.stat}; if (Obj m = stats ? call(mStatsHolder_get_Item1, stats, a) : nullptr) callF(mStatMod_AddMultiplierBonus1, m, -b.v); }
     gW.buffs.clear();
 }
-static void setVision(float want) {
-    gW.vision += (want - gW.vision) * .06f;
-    if (fabsf(gW.vision - want) < .01f) gW.vision = want;
-    if (fabsf(gW.vision - gW.visionSet) < .02f && gW.vision != want) return;
-    if (gW.vision == gW.visionSet && gFrame % 60) return;                  // de vez em quando repete: o jogo refaz o tamanho ao pegar upgrade
-    if (gW.vision == 1 && gW.visionSet == 1) return;
+// O circulo de visao do jogo tem borda dura e fica feio num mapa claro: aqui ele cresce ate a borda sair da tela.
+static void wideVision(bool on, float hx, float hy) {
+    static Method *bounds = findMethod(kRenderer, "get_bounds", 0, ""), *getScale = findMethod(kTransform, "get_localScale", 0, "");
     int s = S_VISION;
     void *a[] = {&s}, *t[] = {il2cpp_string_new("PlayerVision")};
     Obj stats = gRun ? il2cpp_gchandle_get_target(gRun) : nullptr, mod = stats ? call(mStatsHolder_get_Item1, stats, a) : nullptr, go = call(mGameObject_FindGameObjectWithTag1, nullptr, t);
-    gW.visionSet = gW.vision;
     if (!mod || !go) return;
-    float k = modify(mod, 1) * gW.vision, v[3] = {k, k, k};
+    Obj tr = call(mGameObject_get_transform0, go);
+    float game = modify(mod, 1), now = getScale ? callV<V3>(getScale, tr, V3{}).x : 0, k = game;
+    if (on) {
+        float r = 0;                               // raio do circulo agora, em unidades do jogo
+        if (bounds && now > .01f) for (Obj x : parts(go, kSpriteRenderer)) {
+            struct Box { V3 mid, half; };
+            Obj i = call(mSpriteRenderer_get_sprite0, x);
+            if (i && asset(i) == "T_Circle") r = fmaxf(r, callV<Box>(bounds, x, Box{}).half.x);
+        }
+        k = r > .1f ? clampf(hypotf(hx, hy) * 1.3f / (r / now), game, game * 8) : game * 3;
+    }
+    if (fabsf(k - now) < .03f * k) return;
+    float v[3] = {k, k, k};
     void *b[] = {v};
-    call(mTransform_set_localScale1, call(mGameObject_get_transform0, go), b);
+    call(mTransform_set_localScale1, tr, b);
 }
 static void leaveMap() {                           // volta a fase normal no meio da partida
     if (!gW.id) return;
     endBuffs();
-    gW.vision = 1; setVision(1);
+    wideVision(false, 0, 0);
     for (auto &r : gW.rooms) clearRoom(r);
     for (auto &m : gW.motes) hide(m.spr);
     for (auto &s : gW.sparks) hide(s.spr);
     for (auto &m : gW.mist) hide(m);
-    hide(gW.veil); hideArrow(gW.arrow);
+    hide(gW.veil); hide(gW.edge); hideArrow(gW.arrow);
     uint8_t yes = 1;
     void *v[] = {&yes};
     for (auto h : gW.hidden) { if (Obj r = il2cpp_gchandle_get_target(h)) call(mRenderer_set_enabled1, r, v); il2cpp_gchandle_free(h); }
+    for (auto h : gW.walls) { if (Obj c = il2cpp_gchandle_get_target(h)) enable(c, true); il2cpp_gchandle_free(h); }
     World w;
     w.known = gW.known; w.sorted = gW.sorted; w.layer = gW.layer; w.order = gW.order; w.sortLayer = gW.sortLayer;
     gW = w;
@@ -427,6 +477,7 @@ static void leaveMap() {                           // volta a fase normal no mei
 static void resetMap() {                           // partida nova: os objetos ja foram destruidos com a cena
     for (auto &s : gSpr) { il2cpp_gchandle_free(s.go); il2cpp_gchandle_free(s.tr); il2cpp_gchandle_free(s.sr); }
     for (auto h : gW.hidden) il2cpp_gchandle_free(h);
+    for (auto h : gW.walls) il2cpp_gchandle_free(h);
     gSpr.clear(); gSprFree.clear();
     if (gSprMold) il2cpp_gchandle_free(gSprMold);
     gSprMold = 0;
@@ -447,6 +498,7 @@ static bool enterMap(int id, Obj player, Obj gunData) {
         gMapLoaded = id;
     }
     findScenery();
+    openWalls();
     if (!gFxMold && holder()) if (Obj model = get<Obj>(gunData, fGunData_model)) makeMold(model);
     if (!gSprMold) {
         Obj go = newSpriteObject();
@@ -533,7 +585,7 @@ static void reward(int use, Obj health) {
 static void touch(Room &r, Prop &p, size_t i, Obj health, float x, float y, float dt, bool &standing) {
     const Def &d = gMap.defs[p.def];
     float dx = x - p.x, dy = y - p.y;
-    if (d.use == U_FIRE) { if (dx * dx + dy * dy < 9) { if (gW.fireUp <= 0) banner(u"Fogueira: você enxerga mais longe por 40 s"); gW.fireUp = 40; } return; }
+    if (d.use == U_FIRE) { if (dx * dx + dy * dy < 9) { if (gW.fireUp <= 0) { buff(S_WALK, .2f, 40); buff(S_WALKFIRE, .2f, 40); banner(u"Fogueira: você anda 20% mais rápido por 40 s"); gW.fireUp = 40; } } return; }
     auto key = placeKey(r.cx, r.cy, i);
     if (gW.used.count(key)) return;
     bool chest = d.use <= U_DARK;
@@ -564,30 +616,6 @@ static void seekChest() {
     }
 }
 
-static void pushOut(Obj player, float &x, float &y) {      // arvores, casas e agua barram o heroi, com um empurrao suave
-    float nx = x, ny = y;
-    auto solid = [&](float cx, float cy, float rx, float ry) {
-        rx += .22f; ry += .16f;
-        float dx = (nx - cx) / rx, dy = (ny - cy) / ry, d = sqrtf(dx * dx + dy * dy);
-        if (d >= 1) return;
-        if (d < .01f) { dx = 0; dy = -1; d = 1; }
-        nx = cx + dx / d * rx; ny = cy + dy / d * ry;
-    };
-    for (auto &r : gW.rooms) {
-        if (fabsf(r.cx * CH - x) > CH || fabsf(r.cy * CH - y) > CH) continue;
-        for (auto &a : gMap.lakes) if (a.floor == r.plan.floor) solid(r.cx * CH + a.x, r.cy * CH + a.y, a.rx, a.ry);
-        for (auto &p : r.props) { const Def &d = gMap.defs[p.def]; if (d.rx > 0 && fabsf(p.x - x) < 4 && fabsf(p.y - y) < 4) solid(p.x, p.y + d.ry * .8f, d.rx, d.ry); }
-    }
-    float mx = nx - x, my = ny - y, l = hypotf(mx, my);
-    if (l < .001f) return;
-    float k = fminf(1, .3f / l);
-    Obj t = call(mComponent_get_transform0, player);
-    V3 p = posOf(t);
-    p.x += mx * k; p.y += my * k; x += mx * k; y += my * k;
-    void *a[] = {&p};
-    call(mTransform_set_position1, t, a);
-}
-
 static void runMap(Obj player, Obj health, Obj gunData, bool paused) {
     int want = gMapWant;
     static int failed = 0;                         // mapa que nao abriu: nao fica tentando
@@ -601,14 +629,14 @@ static void runMap(Obj player, Obj health, Obj gunData, bool paused) {
     float clock = (now % 3600000) / 1000.f;
     float dt = gW.last ? clampf((now - gW.last) / 1000.f, 0, .05f) : 0, scale = callV<float>(mTime_get_timeScale0, nullptr, 1);
     gW.last = now;
-    if (gFrame == 200 || gFrame == 500 || gFrame % 900 == 0) findScenery();         // pedacos de cenario que o jogo criou depois
+    if (gFrame == 200 || gFrame == 500 || gFrame % 900 == 0) { findScenery(); openWalls(); }        // pedacos de cenario que o jogo criou depois
 
     V3 at = posOf(call(mComponent_get_transform0, player));
     float x = at.x - gW.ox, y = at.y - gW.oy - .45f;                       // y: nos pes
-    if (callV<int32_t>(mHealth_get_HP0, health, 1) > 0) pushOut(player, x, y);
     gW.px = x; gW.py = y;
     float cx, cy, hx, hy;
     cameraBox(player, cx, cy, hx, hy);
+    if (gFrame % 15 == 0) wideVision(true, hx, hy);                        // repete: o jogo refaz o tamanho ao pegar upgrade
 
     // quadrados perto da camera; por baixo a folga e maior, por causa das coisas altas
     auto inside = [&](int i, int j, float pad) { return fabsf(i * CH - cx) < hx + CH / 2 + pad && j * CH - cy < hy + CH / 2 + pad && cy - j * CH < hy + CH / 2 + pad + 5; };
@@ -654,17 +682,19 @@ static void runMap(Obj player, Obj health, Obj gunData, bool paused) {
     int zone = d > .7f ? 1 : d < .3f ? 0 : gW.zone;
     if (zone != gW.zone) { if (gW.zone >= 0 && zone >= 0) banner(zone ? gMap.dark : gMap.safe); gW.zone = zone; }
     if (gW.fireUp > 0) gW.fireUp -= dt * scale;
-    setVision((1.3f - .35f * gW.dark) * (gW.fireUp > 0 ? 1.3f : 1));
     if (gW.dark > .01f) {
         if (gW.veil < 0) if (int k = gMap.find("escuro"); k >= 0) { gW.veil = show(artOf(gMap, k, 0), cx, cy, 0, L_VEIL); if (gW.veil >= 0) sizeSpr(gSpr[gW.veil], (hx + 4) * 2 / gMap.defs[k].w, (hy + 4) * 2 / gMap.defs[k].h); }
         if (gW.veil >= 0) { moveSpr(gSpr[gW.veil], cx, cy, 0); paint(gSpr[gW.veil], gMap.veil[0], gMap.veil[1], gMap.veil[2], roundf(gMap.veil[3] * gW.dark * 32) / 32); }
+        // cantos um pouco mais escuros, sem borda dura
+        if (gW.edge < 0) if (int k = gMap.find("cantos"); k >= 0) { gW.edge = show(artOf(gMap, k, 0), cx, cy, 0, L_VEIL); if (gW.edge >= 0) sizeSpr(gSpr[gW.edge], (hx + .5f) * 2 / gMap.defs[k].w, (hy + .5f) * 2 / gMap.defs[k].h); }
+        if (gW.edge >= 0) { moveSpr(gSpr[gW.edge], cx, cy, 0); paint(gSpr[gW.edge], gMap.veil[0], gMap.veil[1], gMap.veil[2], roundf(.55f * gW.dark * 32) / 32); }
         if (int k = gMap.find("nevoa"); k >= 0) for (int i = 0; i < 4; i++) {
             float w = hx * 2 + 12, nx = fmodf(i * w / 4 + clock * .35f * (1 + i % 2) + 1000 * w - cx, w), ny = cy + hy * (i * .5f - .75f) + sinf(clock * .4f + i * 2) * .6f;
             if ((int)gW.mist.size() <= i) gW.mist.push_back(-1);
             if (gW.mist[i] < 0) gW.mist[i] = show(artOf(gMap, k, 0), 0, 0, 0, L_AIR, 2);
             if (gW.mist[i] >= 0) { moveSpr(gSpr[gW.mist[i]], cx - w / 2 + nx, ny, 0); paint(gSpr[gW.mist[i]], 1, 1, 1, roundf(gW.dark * 16) / 16); }
         }
-    } else { hide(gW.veil); for (auto &m : gW.mist) hide(m); }
+    } else { hide(gW.veil); hide(gW.edge); for (auto &m : gW.mist) hide(m); }
 
     // petalas, areia e vaga-lumes: um quarto deles muda a cada quadro
     static const int MOTES = 28;
