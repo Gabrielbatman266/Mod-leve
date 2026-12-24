@@ -94,6 +94,8 @@ public final class Menu extends FrameLayout {
     SharedPreferences prefs;
     TextView empty, toast, mapNote;
     LinearLayout maps;
+    TextView mapPill;                                // botao da tela inicial
+    View chooser;                                    // escolha de mapa aberta, ou nulo
     int map;                                         // mapa escolhido; 0 = o do jogo
     String toastSeen = "";
     int cat = 0, seen = -1;
@@ -190,6 +192,15 @@ public final class Menu extends FrameLayout {
         LayoutParams tp = new LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
         tp.topMargin = px(64);                       // abaixo do relogio do jogo
         addView(toast, tp);
+        mapPill = text("", 13, CREAM, true);
+        mapPill.setGravity(Gravity.CENTER);
+        mapPill.setPadding(px(16), 0, px(16), 0);
+        mapPill.setBackground(box(0xE6131019, RED, 2));
+        mapPill.setVisibility(GONE);
+        mapPill.setOnClickListener(new OnClickListener() { @Override public void onClick(View v) { openChooser(); } });
+        LayoutParams mp = new LayoutParams(-2, px(40), Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        mp.topMargin = px(8);
+        addView(mapPill, mp);
         act(MAP, map);
         toastPoll.run();
     }
@@ -205,6 +216,7 @@ public final class Menu extends FrameLayout {
                 removeCallbacks(toastHide);
                 postDelayed(toastHide, 3000);
             }
+            drawMapPill();
             postDelayed(this, 350);
         }
     };
@@ -769,16 +781,90 @@ public final class Menu extends FrameLayout {
             TextView b = button(i.id == map ? "Ativo" : "Usar");
             if (i.id == map) b.setBackground(box(RED, RED, 1));
             b.setOnClickListener(new OnClickListener() { @Override public void onClick(View v) {
-                map = i.id;
-                prefs.edit().putInt("mapa", map).apply();
-                act(MAP, map);
-                drawMaps();
+                useMap(i.id);
             } });
             LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(px(84), px(40));
             p.leftMargin = px(10);
             r.addView(b, p);
             maps.addView(r);
         }
+    }
+
+    void useMap(int id) {
+        map = id;
+        prefs.edit().putInt("mapa", map).apply();
+        act(MAP, map);
+        drawMaps();
+    }
+
+    // ------------------------------------------------------------ escolha de mapa na tela inicial
+    /** Botao no alto da tela inicial. So aparece la; na partida, a troca continua na aba Mapas. */
+    void drawMapPill() {
+        boolean home = list(9).length() > 0 && panel.getVisibility() != VISIBLE;
+        List<Item> all = home ? parse(6) : new ArrayList<Item>();
+        home &= all.size() > 1;
+        if (!home && chooser != null) closeChooser();
+        mapPill.setVisibility(home && chooser == null ? VISIBLE : GONE);
+        for (Item i : all) if (i.id == map) {
+            String s = "Mapa: " + i.name + "  (trocar)";
+            if (!s.contentEquals(mapPill.getText())) mapPill.setText(s);
+        }
+    }
+
+    void closeChooser() {
+        removeView(chooser);
+        chooser = null;
+    }
+
+    void openChooser() {
+        if (chooser != null) return;
+        LinearLayout all = new LinearLayout(getContext());
+        all.setOrientation(LinearLayout.VERTICAL);
+        all.setGravity(Gravity.CENTER);
+        all.setBackgroundColor(0xE60B080F);
+        all.setPadding(px(20), px(12), px(20), px(12));
+        all.setOnClickListener(new OnClickListener() { @Override public void onClick(View v) { closeChooser(); drawMapPill(); } });
+        TextView t = text("Onde você quer jogar?", 18, CREAM, true);
+        t.setGravity(Gravity.CENTER);
+        t.setPadding(0, 0, 0, px(12));
+        all.addView(t);
+        LinearLayout r = row();
+        r.setGravity(Gravity.CENTER);
+        int wide = Math.min(px(230), (getWidth() - px(40)) / 3 - px(12));
+        for (final Item i : parse(6)) {
+            LinearLayout c = new LinearLayout(getContext());
+            c.setOrientation(LinearLayout.VERTICAL);
+            c.setPadding(px(6), px(6), px(6), px(8));
+            c.setBackground(box(BG, i.id == map ? RED : LINE, i.id == map ? 3 : 1));
+            android.graphics.Bitmap b = i.id == 0 ? null : android.graphics.BitmapFactory.decodeFile(new File(packDir(), "mapa-" + i.key + "/capa.png").getPath());
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, (wide - px(12)) * 9 / 20);
+            if (b != null) {
+                android.widget.ImageView v = new android.widget.ImageView(getContext());
+                v.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+                v.setImageBitmap(b);
+                c.addView(v, p);
+            } else {
+                TextView v = text(i.id == 0 ? "20 Minutes Till Dawn" : i.name, 13, DIM, true);
+                v.setGravity(Gravity.CENTER);
+                v.setBackgroundColor(RAIL);
+                c.addView(v, p);
+            }
+            TextView n = text(i.name, 14, CREAM, true), d = text(i.desc, 11, DIM, false);
+            n.setPadding(px(4), px(8), px(4), px(2));
+            d.setPadding(px(4), 0, px(4), 0);
+            d.setMaxLines(4);
+            d.setEllipsize(TextUtils.TruncateAt.END);
+            c.addView(n);
+            c.addView(d);
+            c.setOnClickListener(new OnClickListener() { @Override public void onClick(View v) { useMap(i.id); closeChooser(); drawMapPill(); } });
+            LinearLayout.LayoutParams q = new LinearLayout.LayoutParams(wide, -1);
+            q.leftMargin = q.rightMargin = px(6);
+            r.addView(c, q);
+        }
+        all.addView(r, new LinearLayout.LayoutParams(-2, -2));
+        chooser = all;
+        mapPill.setVisibility(GONE);
+        addView(all, new LayoutParams(-1, -1));
     }
 
     void chaos() {

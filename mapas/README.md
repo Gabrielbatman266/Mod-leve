@@ -1,6 +1,6 @@
 # Mapas
 
-Dois mapas novos, escolhidos em **MOD > Mapas**: **Vale das Cerejeiras** (`cerejeiras`) e **Oásis de Cristal** (`oasis`). O mundo é sorteado a cada partida e não tem fim. Cada mapa tem uma área clara e uma sombria.
+Dois mapas novos, escolhidos no botão no alto da tela inicial ou em **MOD > Mapas**: **Vale das Cerejeiras** (`cerejeiras`) e **Oásis de Cristal** (`oasis`). O mundo é sorteado a cada partida e não tem fim. Cada mapa tem uma área clara e uma sombria.
 
 ## Origem dos desenhos
 
@@ -18,6 +18,7 @@ O contorno dos lagos, as clareiras, a divisa entre as áreas, o fogo, as luzes, 
 
 - `chao.png`: 32 quadrados de 16 x 16 unidades do jogo. Os 14 primeiros são as divisas, os 11 seguintes são claros e os 7 últimos, sombrios.
 - `coisas.png`: todas as coisas em uma folha só.
+- `capa.png`: a foto que aparece na escolha de mapa da tela inicial.
 - `mapa.txt`: nomes, cenas e regras. A parte depois de `# recortes` é escrita pelo script; o resto é feito à mão.
 
 Para refazer as imagens: `python3 tools/gera_mapas.py <pasta do pacote>`.
@@ -26,7 +27,7 @@ Para refazer as imagens: `python3 tools/gera_mapas.py <pasta do pacote>`.
 
 - `cena=luz;4;9;casa@-3.6,1 poco@0,-1.2`: uma cena da área clara, no chão claro 4, com peso 9 no sorteio. Depois vêm as coisas e a posição do pé de cada uma, em unidades a partir do meio do quadrado (de -8 a 8). Na área sombria, o número do chão vai de 25 a 31.
 - `solto=luz;.46;cerejeira:9,moita:9`: o que nasce fora das cenas, com a chance em cada espaço de 4 unidades e o peso de cada coisa.
-- `solido=nome,largura,altura`: base que barra o herói (metade da largura e da altura). `lago=` faz o mesmo com a água.
+- `solido=nome,largura,altura`: base da coisa (metade da largura e da altura), usada na sombra e no alcance. `lago=` diz onde fica a água, para nada nascer nela. Desde a versão 21, nada barra o herói.
 - `altar`, `fonte`, `fogo`, `brilho` e `sem_sombra`: listas do que tem função ou luz.
 - `veu=cor,força`: a cor que cobre a área sombria. Ela fica abaixo dos inimigos, que continuam visíveis.
 

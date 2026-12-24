@@ -2472,6 +2472,7 @@ static void keepTint(Obj player) {
 }
 
 // ---------------------------------------------------------------- herois novos na tela de selecao
+static std::atomic<int64_t> gTitleAt{-100000};        // ultimo quadro da tela inicial: o menu mostra a escolha de mapa nela
 struct TitleHero { std::string id; uintptr_t data, toggle, image; bool on; };
 static std::vector<TitleHero> gTitle;
 static std::map<std::string, uintptr_t> gClones;   // ficha (CharacterData) de cada pacote; dura ate fechar o jogo
@@ -3559,6 +3560,7 @@ static void hookLate(Obj self, Method *m) {
     if (il2cpp_object_get_class(self) != kTitleScreenController) return;
     static int wait = 0;                           // espera o jogo ler o progresso salvo
     if (wait < 90 && ++wait == 90) unlockAll();
+    gTitleAt = nowMs();
     if (wait >= 90) { tickTitle(self); tickTitleGuns(self); }
 }
 static UpdateFn gOrigUpdate;
@@ -3576,7 +3578,7 @@ static void nAct(JNIEnv *, jclass, jint id, jint arg) {
     std::lock_guard<std::mutex> l(gMx); if (gQueue.size() < 200) gQueue.push_back({id, arg});
 }
 static jint nVersion(JNIEnv *, jclass) { return gVersion; }
-static jstring nList(JNIEnv *e, jclass, jint w) { std::lock_guard<std::mutex> l(gMx); return toJ(e, w >= 0 && w < 8 ? gList[w] : w == 8 ? gMapNote : u""); }
+static jstring nList(JNIEnv *e, jclass, jint w) { std::lock_guard<std::mutex> l(gMx); return toJ(e, w >= 0 && w < 8 ? gList[w] : w == 8 ? gMapNote : w == 9 && nowMs() - gTitleAt < 1200 ? u"1" : u""); }
 static jstring nStatus(JNIEnv *e, jclass) {   // vazio = fora de partida
     if (nowMs() - gBeat > 1500) return e->NewStringUTF("");
     std::lock_guard<std::mutex> l(gMx);
