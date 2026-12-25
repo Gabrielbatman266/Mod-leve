@@ -206,6 +206,8 @@ static struct World {
     float dark = 0, fireUp = 0, stand = 0;
     float goalX = 0, goalY = 0; bool goal = false;
     int zone = -1;
+    float lastX = 0, lastY = 0, stuckX = 0, stuckY = 0, pace = 4, tryIn = 0; bool walked = false, foe = false;       // heroi preso em algo que nao aparece
+    uintptr_t eye = 0; float eyeK = 0;             // circulo de visao do jogo e o tamanho que ele deve ter
     int64_t last = 0, look = 0;
     float px = 0, py = 0; bool moved = false;
     struct Buff { int stat; float v, left; };
@@ -352,7 +354,7 @@ static void findScenery() {
         if (g) { gW.order = g->order; gW.sortLayer = g->sort; gW.sorted = getSort && getOrder; gW.layer = getLayer ? callV<int32_t>(getLayer, g->go, 0) : 0; }
         else gW.order = low;
         gW.known = true;
-        std::u16string t = u"Desenhos na fase: " + num(all.size()) + u". Chão: " + (g ? wide(asset(g->go)) + u" (camada " + num(g->rank) + u", ordem " + num(g->order) + u")" : u"não achei") + u".";
+        std::u16string t = u"Versão " + num(MOD_VERSION) + u". Desenhos na fase: " + num(all.size()) + u". Chão: " + (g ? wide(asset(g->go)) + u" (camada " + num(g->rank) + u", ordem " + num(g->order) + u")" : u"não achei") + u".";
         std::set<std::string> names;               // os de tras primeiro: e o que interessa se algo sair errado
         std::sort(all.begin(), all.end(), [](const Seen &p, const Seen &q) { return p.rank != q.rank ? p.rank < q.rank : p.order < q.order; });
         for (auto &s : all) if (names.size() < 14 && names.insert(asset(s.go)).second) t += u" " + wide(asset(s.go)) + u"[" + num(s.rank) + u"/" + num(s.order) + u"]";
@@ -371,6 +373,11 @@ static void findScenery() {
     for (auto &s : all) if ((s.rank == rk && s.order == od && (bounds ? big(s) : ground(asset(s.go)))) || (scenery && call(mTransform_get_root0, call(mGameObject_get_transform0, s.go)) == root)) off(s.r);
 }
 
+static void wallNote(const std::u16string &s) {
+    std::lock_guard<std::mutex> l(gMx);
+    if (gMapNote.size() < 1200) gMapNote += s;
+    gVersion++;
+}
 // As paredes da fase original continuam no lugar mesmo sem desenho. So sai o que e cenario puro: parado, solido, sem vida e sem script.
 static void openWalls() {
     static Klass kCol = nullptr, kBody = nullptr, kScript = nullptr;
@@ -378,13 +385,17 @@ static void openWalls() {
     static bool looked = false;
     if (!looked) {
         looked = true;
-        if (void *i = image("UnityEngine.Physics2DModule.dll")) { kCol = il2cpp_class_from_name(i, "UnityEngine", "Collider2D"); kBody = il2cpp_class_from_name(i, "UnityEngine", "Rigidbody2D"); }
+        if (void *i = image(UP)) { kCol = il2cpp_class_from_name(i, "UnityEngine", "Collider2D"); kBody = il2cpp_class_from_name(i, "UnityEngine", "Rigidbody2D"); }
         if (void *i = image(UC)) { kScript = il2cpp_class_from_name(i, "UnityEngine", "MonoBehaviour"); if (Klass b = il2cpp_class_from_name(i, "UnityEngine", "Behaviour")) enabled = findMethod(b, "get_enabled", 0, ""); }
         if (kCol) { trigger = findMethod(kCol, "get_isTrigger", 0, ""); body = findMethod(kCol, "get_attachedRigidbody", 0, ""); }
         if (kBody) type = findMethod(kBody, "get_bodyType", 0, "");
         comps = findMethod(kGameObject, "GetComponents", 1, "Type");
     }
-    if (!kCol || !kScript || !trigger || !body || !enabled || !comps) return;
+    if (!kCol || !kScript || !trigger || !body || !enabled || !comps) {
+        static bool told = false;
+        if (!told) { told = true; wallNote(u" (busca de paredes incompleta)"); }
+        return;                                    // unstick() ainda abre as que o heroi encontrar
+    }
     auto scripted = [&](Obj go) { void *a[] = {typeOf(kScript)}; return !arr(call(comps, go, a)).empty(); };
     std::set<std::string> names;
     void *a[] = {typeOf(kCol)};
@@ -403,12 +414,61 @@ static void openWalls() {
         names.insert(asset(go));
     }
     if (names.empty()) return;
-    std::lock_guard<std::mutex> l(gMx);
-    if (gMapNote.size() > 1200) return;
-    gMapNote += u" Paredes abertas: " + num(gW.walls.size());
+    std::u16string t = u" Paredes abertas: " + num(gW.walls.size());
     int n = 0;
-    for (auto &q : names) if (n++ < 8) gMapNote += u" " + wide(q);
-    gVersion++;
+    for (auto &q : names) if (n++ < 8) t += u" " + wide(q);
+    wallNote(t);
+}
+
+// O heroi quer andar e nao sai do lugar: tem algo que nao aparece na frente dele. Abre o que for, e se nao achar nada, passa por cima.
+static void unstick(Obj player, Obj health, float dt) {
+    V3 want = get<V3>(player, fPlayerController_moveVec);
+    Obj tr = call(mComponent_get_transform0, player);
+    V3 at = posOf(tr);
+    float dx = at.x - gW.lastX, dy = at.y - gW.lastY, len = hypotf(want.x, want.y);
+    bool first = !gW.walked;
+    gW.lastX = at.x; gW.lastY = at.y; gW.walked = true;
+    if (first || dt <= 0 || len < .2f || hypotf(dx, dy) > 1 || callV<int32_t>(mHealth_get_HP0, health, 1) <= 0) { gW.stuckX = gW.stuckY = 0; return; }
+    float ux = want.x / len, uy = want.y / len;
+    auto axis = [&](float u, float d, float &t) { if (fabsf(u) < .3f || d * u > .1f * fabsf(u) * dt) t = 0; else t += dt; return t > .2f; };       // cada lado por si: escorregar na parede tambem conta
+    bool bx = axis(ux, dx, gW.stuckX), by = axis(uy, dy, gW.stuckY);
+    if (!bx && !by) { float v = hypotf(dx, dy) / dt; if (v > 1 && v < 12) gW.pace += (v - gW.pace) * .05f; return; }
+    static Klass kCol = nullptr;
+    static Method *trigger = nullptr;
+    if (!kCol) if (void *i = image(UP)) if ((kCol = il2cpp_class_from_name(i, "UnityEngine", "Collider2D"))) trigger = findMethod(kCol, "get_isTrigger", 0, "");
+    if ((gW.tryIn -= dt) <= 0) {
+        gW.tryIn = .1f;
+        gW.foe = false;                            // inimigo na frente nao e parede: so passa por cima depois de 1 segundo
+        float c[2] = {at.x + ux * .4f, at.y + uy * .4f}, rad = 1.1f;
+        int mask = -1;
+        void *a[] = {c, &rad, &mask};
+        std::set<std::string> names;
+        for (Obj q : arr(call(mPhysics2D_OverlapCircleAll3, nullptr, a), 60)) {
+            if (trigger && callV<uint8_t>(trigger, q, 1)) continue;
+            Obj go = call(mComponent_get_gameObject0, q), t = go ? call(mGameObject_get_transform0, go) : nullptr;
+            if (!t || asset(go).rfind("ModLeve", 0) == 0) continue;
+            Obj root = call(mTransform_get_root0, t), up = call(mTransform_get_parent0, t), top = root ? call(mComponent_get_gameObject0, root) : nullptr;
+            if (top && !parts(top, kPlayerController).empty()) continue;
+            if (!parts(go, kHealth).empty() || (up && !parts(call(mComponent_get_gameObject0, up), kHealth).empty() && up != root)) { gW.foe = true; continue; }
+            if (!parts(go, kProjectile).empty() || (!trigger && !parts(go, kSpriteRenderer).empty())) continue;    // sem saber se e solido, nao mexe no que aparece
+            enable(q, false);
+            gW.walls.push_back(il2cpp_gchandle_new_weakref(q, false));
+            names.insert(asset(go));
+        }
+        if (!names.empty()) {
+            std::u16string t = u" Travou em:";
+            for (auto &n : names) t += u" " + wide(n);
+            wallNote(t);
+            gW.stuckX = gW.stuckY = 0;
+            return;
+        }
+    }
+    if (gW.foe && fmaxf(gW.stuckX, gW.stuckY) < 1) return;
+    if (bx) at.x += (ux > 0 ? 1 : -1) * fabsf(ux) * gW.pace * dt;
+    if (by) at.y += (uy > 0 ? 1 : -1) * fabsf(uy) * gW.pace * dt;
+    void *a[] = {&at};
+    call(mTransform_set_position1, tr, a);
+    gW.lastX = at.x; gW.lastY = at.y;              // so conta como andar o que o jogo mover
 }
 
 // ---------------- camera
@@ -435,25 +495,33 @@ static void endBuffs() {
     gW.buffs.clear();
 }
 // O circulo de visao do jogo tem borda dura e fica feio num mapa claro: aqui ele cresce ate a borda sair da tela.
+// Sao dois circulos, um dentro do outro: quem manda e o menor.
 static void wideVision(bool on, float hx, float hy) {
     static Method *bounds = findMethod(kRenderer, "get_bounds", 0, ""), *getScale = findMethod(kTransform, "get_localScale", 0, "");
-    int s = S_VISION;
-    void *a[] = {&s}, *t[] = {il2cpp_string_new("PlayerVision")};
-    Obj stats = gRun ? il2cpp_gchandle_get_target(gRun) : nullptr, mod = stats ? call(mStatsHolder_get_Item1, stats, a) : nullptr, go = call(mGameObject_FindGameObjectWithTag1, nullptr, t);
-    if (!mod || !go) return;
-    Obj tr = call(mGameObject_get_transform0, go);
-    float game = modify(mod, 1), now = getScale ? callV<V3>(getScale, tr, V3{}).x : 0, k = game;
-    if (on) {
-        float r = 0;                               // raio do circulo agora, em unidades do jogo
-        if (bounds && now > .01f) for (Obj x : parts(go, kSpriteRenderer)) {
-            struct Box { V3 mid, half; };
-            Obj i = call(mSpriteRenderer_get_sprite0, x);
-            if (i && asset(i) == "T_Circle") r = fmaxf(r, callV<Box>(bounds, x, Box{}).half.x);
+    Obj tr = gW.eye ? il2cpp_gchandle_get_target(gW.eye) : nullptr;
+    if (!on || !tr || gFrame % 15 == 0) {
+        int s = S_VISION;
+        void *a[] = {&s}, *t[] = {il2cpp_string_new("PlayerVision")};
+        Obj stats = gRun ? il2cpp_gchandle_get_target(gRun) : nullptr, mod = stats ? call(mStatsHolder_get_Item1, stats, a) : nullptr, go = call(mGameObject_FindGameObjectWithTag1, nullptr, t);
+        if (!mod || !go) return;
+        Obj now = call(mGameObject_get_transform0, go);
+        if (now != tr) { if (gW.eye) il2cpp_gchandle_free(gW.eye); gW.eye = il2cpp_gchandle_new_weakref(now, false); tr = now; }
+        float game = modify(mod, 1), k = getScale ? callV<V3>(getScale, tr, V3{}).x : 0, small = 1e9f;
+        gW.eyeK = game;
+        if (on) {
+            if (bounds && k > .01f) for (Obj x : parts(go, kSpriteRenderer)) {
+                struct Box { V3 mid, half; };
+                Obj i = call(mSpriteRenderer_get_sprite0, x);
+                float w = i && asset(i) == "T_Circle" ? callV<Box>(bounds, x, Box{}).half.x : 0;
+                if (w > .1f) small = fminf(small, w / k);
+            }
+            gW.eyeK = game * 4.5f;                 // pelo print do jogo, 4 vezes ja passa dos cantos
+            if (small < 1e8f) gW.eyeK = clampf(hypotf(hx, hy) * 1.25f / small, gW.eyeK, game * 9);
         }
-        k = r > .1f ? clampf(hypotf(hx, hy) * 1.3f / (r / now), game, game * 8) : game * 3;
     }
-    if (fabsf(k - now) < .03f * k) return;
-    float v[3] = {k, k, k};
+    if (getScale && fabsf(callV<V3>(getScale, tr, V3{}).x - gW.eyeK) < .03f * gW.eyeK) return;
+    if (!getScale && gFrame % 15 && on) return;
+    float v[3] = {gW.eyeK, gW.eyeK, gW.eyeK};
     void *b[] = {v};
     call(mTransform_set_localScale1, tr, b);
 }
@@ -461,6 +529,7 @@ static void leaveMap() {                           // volta a fase normal no mei
     if (!gW.id) return;
     endBuffs();
     wideVision(false, 0, 0);
+    if (gW.eye) il2cpp_gchandle_free(gW.eye);
     for (auto &r : gW.rooms) clearRoom(r);
     for (auto &m : gW.motes) hide(m.spr);
     for (auto &s : gW.sparks) hide(s.spr);
@@ -478,6 +547,7 @@ static void resetMap() {                           // partida nova: os objetos j
     for (auto &s : gSpr) { il2cpp_gchandle_free(s.go); il2cpp_gchandle_free(s.tr); il2cpp_gchandle_free(s.sr); }
     for (auto h : gW.hidden) il2cpp_gchandle_free(h);
     for (auto h : gW.walls) il2cpp_gchandle_free(h);
+    if (gW.eye) il2cpp_gchandle_free(gW.eye);
     gSpr.clear(); gSprFree.clear();
     if (gSprMold) il2cpp_gchandle_free(gSprMold);
     gSprMold = 0;
@@ -631,12 +701,13 @@ static void runMap(Obj player, Obj health, Obj gunData, bool paused) {
     gW.last = now;
     if (gFrame == 200 || gFrame == 500 || gFrame % 900 == 0) { findScenery(); openWalls(); }        // pedacos de cenario que o jogo criou depois
 
+    if (scale > .01f) unstick(player, health, dt * scale);
     V3 at = posOf(call(mComponent_get_transform0, player));
     float x = at.x - gW.ox, y = at.y - gW.oy - .45f;                       // y: nos pes
     gW.px = x; gW.py = y;
     float cx, cy, hx, hy;
     cameraBox(player, cx, cy, hx, hy);
-    if (gFrame % 15 == 0) wideVision(true, hx, hy);                        // repete: o jogo refaz o tamanho ao pegar upgrade
+    wideVision(true, hx, hy);                                              // sempre: o jogo refaz o tamanho ao pegar upgrade
 
     // quadrados perto da camera; por baixo a folga e maior, por causa das coisas altas
     auto inside = [&](int i, int j, float pad) { return fabsf(i * CH - cx) < hx + CH / 2 + pad && j * CH - cy < hy + CH / 2 + pad && cy - j * CH < hy + CH / 2 + pad + 5; };
